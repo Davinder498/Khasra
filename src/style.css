@@ -1,0 +1,14 @@
+:root { font-family: system-ui, sans-serif; color: #24332a; background: #fff; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+.app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+header { display: flex; align-items: baseline; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid #dce1dc; }
+h1 { font-size: 1.4rem; margin: 0; }
+header span { font-size: .85rem; color: #59665d; }
+main { position: relative; flex: 1; min-height: 0; }
+.map { width: 100%; height: 100%; background: #fff; }
+.map:focus-visible { outline: 2px solid #27673f; outline-offset: -2px; }
+.status { position: absolute; top: 1rem; left: 4rem; right: 1rem; width: fit-content; max-width: calc(100% - 5rem); padding: .75rem 1rem; background: #fff; border: 1px solid #dce1dc; border-radius: 4px; font-size: .9rem; }
+.error { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+button { cursor: pointer; font: inherit; }
+.credit { position: absolute; bottom: 0; right: 0; background: #fffffff0; padding: .3rem .5rem; font-size: .7rem; pointer-events: none; }

@@ -1,0 +1,14 @@
+[build]
+  command = "pnpm build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[dev]
+  command = "pnpm dev:client"
+  targetPort = 5173
+  port = 8888
+  autoLaunch = false
+  framework = "vite"
