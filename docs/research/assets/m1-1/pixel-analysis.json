@@ -1,0 +1,194 @@
+{
+  "images": {
+    "949176": {
+      "size": [
+        1650,
+        1800
+      ],
+      "alphaNonzero": 460702,
+      "alphaAtLeast128": 460702,
+      "alphaRange": [
+        0,
+        255
+      ],
+      "darkOpaquePixels": 72368,
+      "uniqueRgba": 3,
+      "nontransparentPixelBBox": [
+        92,
+        934,
+        1001,
+        1712
+      ]
+    },
+    "30349": {
+      "size": [
+        1650,
+        1800
+      ],
+      "alphaNonzero": 297238,
+      "alphaAtLeast128": 297238,
+      "alphaRange": [
+        0,
+        255
+      ],
+      "darkOpaquePixels": 51324,
+      "uniqueRgba": 3,
+      "nontransparentPixelBBox": [
+        109,
+        312,
+        664,
+        1103
+      ]
+    },
+    "30350": {
+      "size": [
+        1650,
+        1800
+      ],
+      "alphaNonzero": 346586,
+      "alphaAtLeast128": 346586,
+      "alphaRange": [
+        0,
+        255
+      ],
+      "darkOpaquePixels": 66664,
+      "uniqueRgba": 3,
+      "nontransparentPixelBBox": [
+        539,
+        96,
+        1198,
+        974
+      ]
+    },
+    "30352": {
+      "size": [
+        1650,
+        1800
+      ],
+      "alphaNonzero": 225948,
+      "alphaAtLeast128": 225948,
+      "alphaRange": [
+        0,
+        255
+      ],
+      "darkOpaquePixels": 37673,
+      "uniqueRgba": 3,
+      "nontransparentPixelBBox": [
+        1095,
+        75,
+        1561,
+        703
+      ]
+    },
+    "30351": {
+      "size": [
+        1650,
+        1800
+      ],
+      "alphaNonzero": 0,
+      "alphaAtLeast128": 0,
+      "alphaRange": [
+        0,
+        0
+      ],
+      "darkOpaquePixels": 0,
+      "uniqueRgba": 1,
+      "nontransparentPixelBBox": null
+    }
+  },
+  "pairs": [
+    {
+      "pair": [
+        "949176",
+        "30349"
+      ],
+      "overlapPixelsAlpha128": 952,
+      "overlapNativeSquareUnits": 3808,
+      "pixelBBox": [
+        218,
+        938,
+        649,
+        1103
+      ],
+      "intersectionAfterOnePixelErosion": 29,
+      "intersectionAfterTwoPixelErosion": 0
+    },
+    {
+      "pair": [
+        "949176",
+        "30350"
+      ],
+      "overlapPixelsAlpha128": 239,
+      "overlapNativeSquareUnits": 956,
+      "pixelBBox": [
+        668,
+        934,
+        918,
+        971
+      ],
+      "intersectionAfterOnePixelErosion": 0,
+      "intersectionAfterTwoPixelErosion": 0
+    },
+    {
+      "pair": [
+        "949176",
+        "30352"
+      ],
+      "overlapPixelsAlpha128": 0,
+      "overlapNativeSquareUnits": 0,
+      "pixelBBox": null,
+      "intersectionAfterOnePixelErosion": 0,
+      "intersectionAfterTwoPixelErosion": 0
+    },
+    {
+      "pair": [
+        "30349",
+        "30350"
+      ],
+      "overlapPixelsAlpha128": 412,
+      "overlapNativeSquareUnits": 1648,
+      "pixelBBox": [
+        539,
+        543,
+        664,
+        859
+      ],
+      "intersectionAfterOnePixelErosion": 13,
+      "intersectionAfterTwoPixelErosion": 0
+    },
+    {
+      "pair": [
+        "30349",
+        "30352"
+      ],
+      "overlapPixelsAlpha128": 0,
+      "overlapNativeSquareUnits": 0,
+      "pixelBBox": null,
+      "intersectionAfterOnePixelErosion": 0,
+      "intersectionAfterTwoPixelErosion": 0
+    },
+    {
+      "pair": [
+        "30350",
+        "30352"
+      ],
+      "overlapPixelsAlpha128": 1146,
+      "overlapNativeSquareUnits": 4584,
+      "pixelBBox": [
+        1095,
+        96,
+        1198,
+        703
+      ],
+      "intersectionAfterOnePixelErosion": 177,
+      "intersectionAfterTwoPixelErosion": 0
+    }
+  ],
+  "unionEnclosedTransparentPixels": 274,
+  "unionEnclosedTransparentBBox": [
+    124,
+    76,
+    1432,
+    1210
+  ]
+}
