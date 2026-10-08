@@ -5,7 +5,8 @@ Work one milestone at a time. The entries below describe sequence and intent, no
 | Milestone | Status | Scope |
 | --- | --- | --- |
 | M0 — one-village WMS proof | **Completed** | Render one hardcoded Punjab village's real `VILLAGE_MAP` through Kisaan's controlled Netlify WMS proxy, with responsive pan and zoom. |
-| M1 — Punjab Village Directory Discovery | Planned | Investigate reliable village directory sources, identifiers, coverage, update behavior, access constraints, and how village extents can be obtained. Record findings and a recommended approach. Do not build search yet. |
+| M1 — Punjab Village Directory Discovery | **Discovery completed** | [Research and observed contracts](research/M1-VILLAGE-DIRECTORY-DISCOVERY.md) cover three districts, GIS codes, native extents, and availability inconsistencies. Statewide completeness and import/access policy remain unresolved. No search or registry implementation. |
+| M1.1 — Village Map Availability and Alignment Validation | **Validation completed** | [Bounded WMS/image validation](research/M1.1-MAP-AVAILABILITY-ALIGNMENT.md) confirms a false-flag village renders, four nearby layers form a coherent local mosaic with seam imperfections, and M0 bounds have an exact viewport/overscan reproduction. No production changes or statewide alignment claim. |
 | M2 — village search + registry/backend | Planned | Establish a village registry and shared backend/domain boundary, then implement village search and map loading for a selected village. Decide storage from demonstrated needs; the database is currently undecided. |
 | M3 — parcel selection and highlighting | Planned | Use the approved parcel service approach to select and highlight parcels/khasra numbers on the map. Scope and contracts require review before implementation. |
 | M4 — GPS/location | Planned | Add location behavior once coordinate accuracy, permissions, and map alignment are validated. |

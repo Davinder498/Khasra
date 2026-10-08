@@ -1,0 +1,68 @@
+Browser tab: 913744771, Title: "M0 BBOX reproduction", URL: "http://127.0.0.1:5174/m0-reproduction.html".
+1 AXWebArea M0 BBOX reproduction, URL: 127.0.0.1:5174/m0-reproduction.html
+	2 heading Offline M0 BBOX reproduction — Punjab OpenLayers v3.20.1, Value: 1
+		3 text Offline M0 BBOX reproduction — Punjab OpenLayers v3.20.1
+	4 text Only local library loaded. WMS image loader captures URL without fetching it.
+	5 text {
+  "size": [
+    1610,
+    1684
+  ],
+  "native": [
+    516238.1860999996,
+    3535620.153000001,
+    517758.7341,
+    3537200.9925999995
+  ],
+  "stored": [
+    515556.3083554006,
+    3534902.1358199352,
+    518440.611844599,
+    3537919.009780065
+  ],
+  "center": [
+    516998.4600999998,
+    3536410.5728
+  ],
+  "zoom": 17,
+  "resolution": 1.194328566955879,
+  "viewExtent": [
+    516037.0256036003,
+    3535404.9481466236,
+    517959.8945963993,
+    3537416.197453377
+  ],
+  "request": {
+    "SERVICE": "WMS",
+    "VERSION": "1.3.0",
+    "REQUEST": "GetMap",
+    "FORMAT": "image/png",
+    "TRANSPARENT": "true",
+    "LAYERS": "VILLAGE_MAP",
+    "STYLES": "VILLAGE_MAP",
+    "state": "03",
+    "gis_code": "0808904533628011",
+    "overlay_codes": "",
+    "CRS": "EPSG:3857",
+    "WIDTH": "2415",
+    "HEIGHT": "2526",
+    "BBOX": "515556.3083554006,3534902.1358199352,518440.611844599,3537919.009780065"
+  },
+  "bboxDelta": [
+    0,
+    0,
+    0,
+    0
+  ]
+}
+	6 container
+		7 button +, Help: Zoom in
+		8 button −, Help: Zoom out
+		9 button ⇧, Help: Reset rotation
+		10 content list
+			11 container
+				12 AXListMarker •
+				13 link openlayers.org/
+		14 button i, Help: Attributions
+
+The focused UI element is 1 AXWebArea M0 BBOX reproduction, URL: 127.0.0.1:5174/m0-reproduction.html
