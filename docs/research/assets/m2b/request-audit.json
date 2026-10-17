@@ -1,0 +1,104 @@
+[
+  {
+    "observedAt": "2026-10-17T19:29:19.197Z",
+    "endpoint": "/rest/MapInfo/getVVVVExtentGeoref",
+    "params": {
+      "state": "03",
+      "giscode": "0100101009030352",
+      "srs": "4326"
+    },
+    "extent": {
+      "ymin": 31.325800158692708,
+      "xmin": 75.65373549295542,
+      "ymax": 31.337084648664884,
+      "xmax": 75.66344794051291,
+      "scaleFactor": 1,
+      "attribution": "<br /><br /><br /><br /><span style=\"font-family:arial; color: #0000FF; font-size: 10.0px;\">District : 01 ਜਲੰਧਰ, Tehsil : 001 ਜਲੰਧਰ-1, Kanungo : 010 ਪਤਾਰਾ, Patwar : 090 ਢਿਲਵਾਂ, Village : 30352 ਮੁਜਫਰ ਪੁਰ<br />The spatial data, maps, and related information displayed on this portal are provisional in nature and are intended solely for viewing purposes.This data, in its current form, shall not be used for any legal, administrative, or financial purposes.Director, Land Records, Punjab</span>",
+      "gisCode": "0100101009030352"
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:29:21.115Z",
+    "endpoint": "/WMS",
+    "params": {
+      "SERVICE": "WMS",
+      "VERSION": "1.1.1",
+      "REQUEST": "GetMap",
+      "FORMAT": "image/png",
+      "TRANSPARENT": "true",
+      "LAYERS": "VILLAGE_MAP",
+      "STYLES": "VILLAGE_MAP",
+      "state": "03",
+      "gis_code": "0100101009030352",
+      "SRS": "EPSG:4326",
+      "BBOX": "75.6573486328125,31.330178972184658,75.662841796875,31.334871033950602",
+      "WIDTH": "256",
+      "HEIGHT": "256"
+    },
+    "xyz": {
+      "z": 16,
+      "x": 46541,
+      "y": 26756
+    },
+    "httpStatus": 200,
+    "bytes": 5465,
+    "width": 256,
+    "height": 256,
+    "nontransparent": 63112,
+    "dark": 10077,
+    "sha256": "7feed7e0aae5225a4c06d0f5ac6a920e712fdf34d1edfdbac211e6d537275848",
+    "filename": "tile-0100101009030352.png",
+    "visualCheck": "cadastral lines and khasra labels visually confirmed"
+  },
+  {
+    "observedAt": "2026-10-17T19:29:22.929Z",
+    "endpoint": "/rest/MapInfo/getVVVVExtentGeoref",
+    "params": {
+      "state": "03",
+      "giscode": "01001010090949176",
+      "srs": "4326"
+    },
+    "extent": {
+      "ymin": 31.30761724533574,
+      "xmin": 75.632500963101,
+      "ymax": 31.32163675530372,
+      "xmax": 75.65157135943515,
+      "scaleFactor": 1,
+      "attribution": "<br /><br /><br /><br /><span style=\"font-family:arial; color: #0000FF; font-size: 10.0px;\">District : 01 ਜਲੰਧਰ, Tehsil : 001 ਜਲੰਧਰ-1, Kanungo : 010 ਪਤਾਰਾ, Patwar : 090 ਢਿਲਵਾਂ, Village : 949176 ..ਢਿਲਵਾਂ..<br />The spatial data, maps, and related information displayed on this portal are provisional in nature and are intended solely for viewing purposes.This data, in its current form, shall not be used for any legal, administrative, or financial purposes.Director, Land Records, Punjab</span>",
+      "gisCode": "01001010090949176"
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:29:24.820Z",
+    "endpoint": "/WMS",
+    "params": {
+      "SERVICE": "WMS",
+      "VERSION": "1.1.1",
+      "REQUEST": "GetMap",
+      "FORMAT": "image/png",
+      "TRANSPARENT": "true",
+      "LAYERS": "VILLAGE_MAP",
+      "STYLES": "VILLAGE_MAP",
+      "state": "03",
+      "gis_code": "01001010090949176",
+      "SRS": "EPSG:4326",
+      "BBOX": "75.640869140625,31.311408386201624,75.6463623046875,31.31610138349563",
+      "WIDTH": "256",
+      "HEIGHT": "256"
+    },
+    "xyz": {
+      "z": 16,
+      "x": 46538,
+      "y": 26760
+    },
+    "httpStatus": 200,
+    "bytes": 6630,
+    "width": 256,
+    "height": 256,
+    "nontransparent": 65532,
+    "dark": 10901,
+    "sha256": "4da84ed26dc81a692ff2d5c8b187948b7803cd8b8aad7cd6b4061a76bcc0c46a",
+    "filename": "tile-01001010090949176.png",
+    "visualCheck": "cadastral lines and khasra labels visually confirmed"
+  }
+]

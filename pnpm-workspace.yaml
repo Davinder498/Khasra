@@ -1,3 +1,6 @@
+# Avoid Netlify Dev's Windows EPERM when copying isolated dependency symlinks.
+nodeLinker: hoisted
+
 allowBuilds:
   esbuild: true
   netlify-cli: true

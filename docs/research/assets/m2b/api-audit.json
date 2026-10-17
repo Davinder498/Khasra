@@ -1,0 +1,532 @@
+[
+  {
+    "observedAt": "2026-10-17T19:46:02.173Z",
+    "path": "/api/villages?q=Nanoharni",
+    "status": 200,
+    "body": {
+      "villages": [
+        {
+          "id": "565eb9e2-e822-4a13-826a-fdac55f6a2d5",
+          "name": "ਨਾਨੋਹਾਰਨੀ",
+          "code": "28011",
+          "district": {
+            "code": "08",
+            "name": "ਗੁਰਦਾਸਪੁਰ"
+          },
+          "tehsil": {
+            "code": "089",
+            "name": "ਕਲਾਨੌਰ"
+          },
+          "kanungo": {
+            "code": "045",
+            "name": "ਭੰਡਾਲ"
+          },
+          "patwar": {
+            "code": "336",
+            "name": "ਭੰਡਾਲ"
+          },
+          "aliases": [
+            {
+              "name": "Nanoharni",
+              "language": "pa-Latn",
+              "type": "human_reviewed",
+              "provenance": "Project owner explicitly approved this search alias on 2026-10-17; not an official English name"
+            }
+          ],
+          "mapStatus": "raster_verified"
+        }
+      ],
+      "limit": 20,
+      "coverage": "Small verified sample of Punjab villages. This is not a statewide directory."
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:46:03.922Z",
+    "path": "/api/villages?q=%E0%A8%A8%E0%A8%BE%E0%A8%A8%E0%A9%8B%E0%A8%B9%E0%A8%BE%E0%A8%B0%E0%A8%A8%E0%A9%80",
+    "status": 200,
+    "body": {
+      "villages": [
+        {
+          "id": "565eb9e2-e822-4a13-826a-fdac55f6a2d5",
+          "name": "ਨਾਨੋਹਾਰਨੀ",
+          "code": "28011",
+          "district": {
+            "code": "08",
+            "name": "ਗੁਰਦਾਸਪੁਰ"
+          },
+          "tehsil": {
+            "code": "089",
+            "name": "ਕਲਾਨੌਰ"
+          },
+          "kanungo": {
+            "code": "045",
+            "name": "ਭੰਡਾਲ"
+          },
+          "patwar": {
+            "code": "336",
+            "name": "ਭੰਡਾਲ"
+          },
+          "aliases": [
+            {
+              "name": "Nanoharni",
+              "language": "pa-Latn",
+              "type": "human_reviewed",
+              "provenance": "Project owner explicitly approved this search alias on 2026-10-17; not an official English name"
+            }
+          ],
+          "mapStatus": "raster_verified"
+        }
+      ],
+      "limit": 20,
+      "coverage": "Small verified sample of Punjab villages. This is not a statewide directory."
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:46:04.548Z",
+    "path": "/api/villages?q=Muzaffar",
+    "status": 200,
+    "body": {
+      "villages": [
+        {
+          "id": "b8f9288f-4ae9-4924-ad58-4634cd525821",
+          "name": "ਮੁਜਫਰ ਪੁਰ",
+          "code": "30352",
+          "district": {
+            "code": "01",
+            "name": "ਜਲੰਧਰ"
+          },
+          "tehsil": {
+            "code": "001",
+            "name": "ਜਲੰਧਰ-1"
+          },
+          "kanungo": {
+            "code": "010",
+            "name": "ਪਤਾਰਾ"
+          },
+          "patwar": {
+            "code": "090",
+            "name": "ਢਿਲਵਾਂ"
+          },
+          "aliases": [
+            {
+              "name": "Muzaffar Pur",
+              "language": "pa-Latn",
+              "type": "human_reviewed",
+              "provenance": "Project owner explicitly approved this search alias on 2026-10-17; not an official English name"
+            }
+          ],
+          "mapStatus": "raster_verified"
+        }
+      ],
+      "limit": 20,
+      "coverage": "Small verified sample of Punjab villages. This is not a statewide directory."
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:46:05.638Z",
+    "path": "/api/villages?q=949176",
+    "status": 200,
+    "body": {
+      "villages": [
+        {
+          "id": "e9326d25-92ef-4201-a550-f31d6aa342d8",
+          "name": "..ਢਿਲਵਾਂ..",
+          "code": "949176",
+          "district": {
+            "code": "01",
+            "name": "ਜਲੰਧਰ"
+          },
+          "tehsil": {
+            "code": "001",
+            "name": "ਜਲੰਧਰ-1"
+          },
+          "kanungo": {
+            "code": "010",
+            "name": "ਪਤਾਰਾ"
+          },
+          "patwar": {
+            "code": "090",
+            "name": "ਢਿਲਵਾਂ"
+          },
+          "aliases": [],
+          "mapStatus": "raster_verified"
+        }
+      ],
+      "limit": 20,
+      "coverage": "Small verified sample of Punjab villages. This is not a statewide directory."
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:46:06.356Z",
+    "path": "/api/villages?q=30351",
+    "status": 200,
+    "body": {
+      "villages": [
+        {
+          "id": "fa5b0328-155b-4882-8b45-0bd3a6191c46",
+          "name": "ਪੂਰਨਪੂਰ",
+          "code": "30351",
+          "district": {
+            "code": "01",
+            "name": "ਜਲੰਧਰ"
+          },
+          "tehsil": {
+            "code": "001",
+            "name": "ਜਲੰਧਰ-1"
+          },
+          "kanungo": {
+            "code": "010",
+            "name": "ਪਤਾਰਾ"
+          },
+          "patwar": {
+            "code": "090",
+            "name": "ਢਿਲਵਾਂ"
+          },
+          "aliases": [],
+          "mapStatus": "unavailable"
+        }
+      ],
+      "limit": 20,
+      "coverage": "Small verified sample of Punjab villages. This is not a statewide directory."
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:46:07.067Z",
+    "path": "/api/villages?q=zzzzzz",
+    "status": 200,
+    "body": {
+      "villages": [],
+      "limit": 20,
+      "coverage": "Small verified sample of Punjab villages. This is not a statewide directory."
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:46:07.877Z",
+    "path": "/api/villages/browse",
+    "status": 200,
+    "body": {
+      "level": "district",
+      "items": [
+        {
+          "code": "01",
+          "name": "ਜਲੰਧਰ"
+        },
+        {
+          "code": "08",
+          "name": "ਗੁਰਦਾਸਪੁਰ"
+        },
+        {
+          "code": "23",
+          "name": "ਮਲੇਰਕੋਟਲਾ"
+        }
+      ],
+      "villages": [],
+      "limit": 100,
+      "coverage": "Small verified sample of Punjab villages. This is not a statewide directory."
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:46:08.505Z",
+    "path": "/api/villages/browse?district=08",
+    "status": 200,
+    "body": {
+      "level": "tehsil",
+      "items": [
+        {
+          "code": "087",
+          "name": "ਗੁਰਦਾਸਪੁਰ"
+        },
+        {
+          "code": "089",
+          "name": "ਕਲਾਨੌਰ"
+        }
+      ],
+      "villages": [],
+      "limit": 100,
+      "coverage": "Small verified sample of Punjab villages. This is not a statewide directory."
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:46:09.074Z",
+    "path": "/api/villages/browse?district=08&tehsil=089",
+    "status": 200,
+    "body": {
+      "level": "village",
+      "items": [],
+      "villages": [
+        {
+          "id": "565eb9e2-e822-4a13-826a-fdac55f6a2d5",
+          "name": "ਨਾਨੋਹਾਰਨੀ",
+          "code": "28011",
+          "district": {
+            "code": "08",
+            "name": "ਗੁਰਦਾਸਪੁਰ"
+          },
+          "tehsil": {
+            "code": "089",
+            "name": "ਕਲਾਨੌਰ"
+          },
+          "kanungo": {
+            "code": "045",
+            "name": "ਭੰਡਾਲ"
+          },
+          "patwar": {
+            "code": "336",
+            "name": "ਭੰਡਾਲ"
+          },
+          "aliases": [
+            {
+              "name": "Nanoharni",
+              "language": "pa-Latn",
+              "type": "human_reviewed",
+              "provenance": "Project owner explicitly approved this search alias on 2026-10-17; not an official English name"
+            }
+          ],
+          "mapStatus": "raster_verified"
+        }
+      ],
+      "limit": 20,
+      "coverage": "Small verified sample of Punjab villages. This is not a statewide directory."
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:46:10.112Z",
+    "path": "/api/villages/map?village=565eb9e2-e822-4a13-826a-fdac55f6a2d5",
+    "status": 200,
+    "body": {
+      "village": {
+        "id": "565eb9e2-e822-4a13-826a-fdac55f6a2d5",
+        "name": "ਨਾਨੋਹਾਰਨੀ",
+        "code": "28011",
+        "district": {
+          "code": "08",
+          "name": "ਗੁਰਦਾਸਪੁਰ"
+        },
+        "tehsil": {
+          "code": "089",
+          "name": "ਕਲਾਨੌਰ"
+        },
+        "kanungo": {
+          "code": "045",
+          "name": "ਭੰਡਾਲ"
+        },
+        "patwar": {
+          "code": "336",
+          "name": "ਭੰਡਾਲ"
+        },
+        "aliases": [
+          {
+            "name": "Nanoharni",
+            "language": "pa-Latn",
+            "type": "human_reviewed",
+            "provenance": "Project owner explicitly approved this search alias on 2026-10-17; not an official English name"
+          }
+        ],
+        "mapStatus": "raster_verified"
+      },
+      "available": true,
+      "bounds": [
+        75.1718418934702,
+        31.9564172336384,
+        75.1879304925108,
+        31.9706891868026
+      ],
+      "tilePath": "/api/punjab/village-tiles?village=565eb9e2-e822-4a13-826a-fdac55f6a2d5&z={z}&x={x}&y={y}",
+      "minZoom": 12,
+      "maxZoom": 19,
+      "attribution": "Punjab BhuNaksha · Director, Land Records, Punjab",
+      "notice": "Provisional viewing data. Not for legal, administrative or financial use. Geographic display only; GPS and survey accuracy unverified.",
+      "verifiedAt": "2026-10-09T00:00:00+00:00"
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:46:11.978Z",
+    "path": "/api/punjab/village-tiles?village=565eb9e2-e822-4a13-826a-fdac55f6a2d5&z=16&x=46454&y=26621",
+    "status": 200,
+    "bytes": 4913,
+    "nontransparent": 64898,
+    "sha256": "1ae4e091707a2fa9f36773f32646612655b75abdae759e8a794def95df8e7c4b",
+    "filename": "api-tile-28011.png"
+  },
+  {
+    "observedAt": "2026-10-17T19:46:14.112Z",
+    "path": "/api/villages/map?village=b8f9288f-4ae9-4924-ad58-4634cd525821",
+    "status": 200,
+    "body": {
+      "village": {
+        "id": "b8f9288f-4ae9-4924-ad58-4634cd525821",
+        "name": "ਮੁਜਫਰ ਪੁਰ",
+        "code": "30352",
+        "district": {
+          "code": "01",
+          "name": "ਜਲੰਧਰ"
+        },
+        "tehsil": {
+          "code": "001",
+          "name": "ਜਲੰਧਰ-1"
+        },
+        "kanungo": {
+          "code": "010",
+          "name": "ਪਤਾਰਾ"
+        },
+        "patwar": {
+          "code": "090",
+          "name": "ਢਿਲਵਾਂ"
+        },
+        "aliases": [
+          {
+            "name": "Muzaffar Pur",
+            "language": "pa-Latn",
+            "type": "human_reviewed",
+            "provenance": "Project owner explicitly approved this search alias on 2026-10-17; not an official English name"
+          }
+        ],
+        "mapStatus": "raster_verified"
+      },
+      "available": true,
+      "bounds": [
+        75.6537354929554,
+        31.3258001586927,
+        75.6634479405129,
+        31.3370846486649
+      ],
+      "tilePath": "/api/punjab/village-tiles?village=b8f9288f-4ae9-4924-ad58-4634cd525821&z={z}&x={x}&y={y}",
+      "minZoom": 12,
+      "maxZoom": 19,
+      "attribution": "Punjab BhuNaksha · Director, Land Records, Punjab",
+      "notice": "Provisional viewing data. Not for legal, administrative or financial use. Geographic display only; GPS and survey accuracy unverified.",
+      "verifiedAt": "2026-10-17T19:29:21.115+00:00"
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:46:15.757Z",
+    "path": "/api/punjab/village-tiles?village=b8f9288f-4ae9-4924-ad58-4634cd525821&z=16&x=46541&y=26756",
+    "status": 200,
+    "bytes": 5465,
+    "nontransparent": 63112,
+    "sha256": "7feed7e0aae5225a4c06d0f5ac6a920e712fdf34d1edfdbac211e6d537275848",
+    "filename": "api-tile-30352.png"
+  },
+  {
+    "observedAt": "2026-10-17T19:46:18.426Z",
+    "path": "/api/villages/map?village=e9326d25-92ef-4201-a550-f31d6aa342d8",
+    "status": 200,
+    "body": {
+      "village": {
+        "id": "e9326d25-92ef-4201-a550-f31d6aa342d8",
+        "name": "..ਢਿਲਵਾਂ..",
+        "code": "949176",
+        "district": {
+          "code": "01",
+          "name": "ਜਲੰਧਰ"
+        },
+        "tehsil": {
+          "code": "001",
+          "name": "ਜਲੰਧਰ-1"
+        },
+        "kanungo": {
+          "code": "010",
+          "name": "ਪਤਾਰਾ"
+        },
+        "patwar": {
+          "code": "090",
+          "name": "ਢਿਲਵਾਂ"
+        },
+        "aliases": [],
+        "mapStatus": "raster_verified"
+      },
+      "available": true,
+      "bounds": [
+        75.632500963101,
+        31.3076172453357,
+        75.6515713594352,
+        31.3216367553037
+      ],
+      "tilePath": "/api/punjab/village-tiles?village=e9326d25-92ef-4201-a550-f31d6aa342d8&z={z}&x={x}&y={y}",
+      "minZoom": 12,
+      "maxZoom": 19,
+      "attribution": "Punjab BhuNaksha · Director, Land Records, Punjab",
+      "notice": "Provisional viewing data. Not for legal, administrative or financial use. Geographic display only; GPS and survey accuracy unverified.",
+      "verifiedAt": "2026-10-17T19:29:24.82+00:00"
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:46:19.961Z",
+    "path": "/api/punjab/village-tiles?village=e9326d25-92ef-4201-a550-f31d6aa342d8&z=16&x=46538&y=26760",
+    "status": 200,
+    "bytes": 6630,
+    "nontransparent": 65532,
+    "sha256": "4da84ed26dc81a692ff2d5c8b187948b7803cd8b8aad7cd6b4061a76bcc0c46a",
+    "filename": "api-tile-949176.png"
+  },
+  {
+    "observedAt": "2026-10-17T19:46:22.135Z",
+    "path": "/api/villages/map?village=fa5b0328-155b-4882-8b45-0bd3a6191c46",
+    "status": 200,
+    "body": {
+      "village": {
+        "id": "fa5b0328-155b-4882-8b45-0bd3a6191c46",
+        "name": "ਪੂਰਨਪੂਰ",
+        "code": "30351",
+        "district": {
+          "code": "01",
+          "name": "ਜਲੰਧਰ"
+        },
+        "tehsil": {
+          "code": "001",
+          "name": "ਜਲੰਧਰ-1"
+        },
+        "kanungo": {
+          "code": "010",
+          "name": "ਪਤਾਰਾ"
+        },
+        "patwar": {
+          "code": "090",
+          "name": "ਢਿਲਵਾਂ"
+        },
+        "aliases": [],
+        "mapStatus": "unavailable"
+      },
+      "available": false,
+      "bounds": null,
+      "tilePath": null,
+      "minZoom": 12,
+      "maxZoom": 19,
+      "attribution": "Punjab BhuNaksha · Director, Land Records, Punjab",
+      "notice": "Provisional viewing data. Not for legal, administrative or financial use. Geographic display only; GPS and survey accuracy unverified.",
+      "verifiedAt": "2026-10-07T15:03:00+00:00"
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:46:23.542Z",
+    "path": "/api/punjab/village-tiles?village=fa5b0328-155b-4882-8b45-0bd3a6191c46&z=16&x=1&y=1",
+    "status": 409,
+    "body": {
+      "error": "Map not yet verified for this village."
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:46:27.249Z",
+    "path": "/api/villages/map?village=565eb9e2-e822-4a13-826a-000000000000",
+    "status": 404,
+    "body": {
+      "error": "Village not found."
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:46:30.495Z",
+    "path": "/api/punjab/village-tiles?village=565eb9e2-e822-4a13-826a-fdac55f6a2d5&z=16&x=0&y=0",
+    "status": 404,
+    "body": {
+      "error": "Tile is outside the selected village."
+    }
+  },
+  {
+    "observedAt": "2026-10-17T19:46:30.774Z",
+    "path": "/api/villages?q=ok&q=other",
+    "status": 400,
+    "body": {
+      "error": "Search must contain 2–80 letters, numbers, spaces or name punctuation."
+    }
+  }
+]
