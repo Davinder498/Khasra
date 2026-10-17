@@ -2,115 +2,109 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, SafeAreaView, StatusBar as NativeStatusBar, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Camera, Map, type CameraRef, type LngLatBounds, type StyleSpecification } from '@maplibre/maplibre-react-native';
+import type { Village, VillageMap } from '../shared/villages';
+import { apiBase, readApi } from './api';
+import { VillagePicker } from './VillagePicker';
 
-// Android emulator traffic reaches local Netlify Dev through 10.0.2.2.
-// Release builds use the fixed Khasra host. No Punjab URL or WMS option comes from the device.
-const apiBase = __DEV__
-  ? Platform.OS === 'android' ? 'http://10.0.2.2:8888' : 'http://localhost:8888'
-  : 'https://khasra.netlify.app';
-const bounds: LngLatBounds = [75.17184189347017, 31.956417233638447, 75.18793049251077, 31.97068918680263];
-const center: [number, number] = [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2];
-const sourceAttribution = 'Punjab BhuNaksha · Provisional viewing map';
-
-function centerTile() {
-  const z = 16;
-  const x = Math.floor((center[0] + 180) / 360 * 2 ** z);
-  const latitude = center[1] * Math.PI / 180;
-  const y = Math.floor((1 - Math.asinh(Math.tan(latitude)) / Math.PI) / 2 * 2 ** z);
-  return `${apiBase}/api/punjab/mobile-tiles?z=${z}&x=${x}&y=${y}`;
+function centerTile(map: VillageMap) {
+  const bounds = map.bounds!;
+  const lon = (bounds[0] + bounds[2]) / 2, lat = (bounds[1] + bounds[3]) / 2;
+  const z = 16, n = 2 ** z;
+  const x = Math.floor((lon + 180) / 360 * n);
+  const y = Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n);
+  return `${apiBase}${map.tilePath!.replace('{z}', `${z}`).replace('{x}', `${x}`).replace('{y}', `${y}`)}`;
 }
 
 export default function App() {
   const camera = useRef<CameraRef>(null);
+  const [selected, setSelected] = useState<Village | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(true);
+  const [metadata, setMetadata] = useState<VillageMap | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'unavailable' | 'error'>('idle');
+  const [error, setError] = useState('');
   const [rendered, setRendered] = useState(false);
-  const [position, setPosition] = useState<[number, number]>(center);
+  const [position, setPosition] = useState<[number, number] | null>(null);
+  const current = metadata?.village.id === selected?.id ? metadata : null;
+  const bounds = current?.bounds as LngLatBounds | null;
   const mapStyle = useMemo<StyleSpecification>(() => ({
-    version: 8,
-    name: 'Khasra village map',
-    sources: { punjab: {
-      type: 'raster', tiles: [`${apiBase}/api/punjab/mobile-tiles?z={z}&x={x}&y={y}`],
-      tileSize: 256, minzoom: 12, maxzoom: 19, bounds, attribution: sourceAttribution,
-    } },
+    version: 8, name: 'Khasra selected village map',
+    sources: current?.available && bounds && current.tilePath ? { punjab: {
+      type: 'raster', tiles: [`${apiBase}${current.tilePath}`], tileSize: 256, minzoom: 12, maxzoom: 19,
+      bounds, attribution: current.attribution,
+    } } : {} as StyleSpecification['sources'],
     layers: [
       { id: 'canvas', type: 'background', paint: { 'background-color': '#f7f4ec' } },
-      { id: 'cadastral', type: 'raster', source: 'punjab', paint: { 'raster-opacity': 1 } },
+      ...(current?.available ? [{ id: 'cadastral', type: 'raster' as const, source: 'punjab', paint: { 'raster-opacity': 1 } }] : []),
     ],
-  }), [attempt]);
+  }), [current, bounds]);
 
   useEffect(() => {
+    if (!selected) return;
     let active = true;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
-    setStatus('loading');
-    setRendered(false);
-    fetch(centerTile(), { signal: controller.signal })
-      .then(response => {
-        if (!response.ok || !response.headers.get('content-type')?.startsWith('image/png')) throw new Error('Map unavailable');
-        if (active) setStatus('ready');
-      })
-      .catch(() => { if (active) setStatus('error'); })
-      .finally(() => clearTimeout(timer));
+    const timer = setTimeout(() => controller.abort(), 30_000);
+    setStatus('loading'); setRendered(false); setMetadata(null); setPosition(null); setError('');
+    (async () => {
+      try {
+        const map = await readApi<VillageMap>(`/api/villages/map?village=${selected.id}`, controller.signal);
+        if (!active) return;
+        setMetadata(map);
+        if (!map.available || !map.bounds || !map.tilePath) { setStatus('unavailable'); return; }
+        const response = await fetch(centerTile(map), { signal: controller.signal });
+        if (!response.ok || !response.headers.get('content-type')?.startsWith('image/png')) throw new Error('The live village map could not load.');
+        await response.arrayBuffer();
+        if (active) { setPosition([(map.bounds[0] + map.bounds[2]) / 2, (map.bounds[1] + map.bounds[3]) / 2]); setStatus('ready'); }
+      } catch (cause) {
+        if (active) { setError(cause instanceof Error && !controller.signal.aborted ? cause.message : 'The request timed out.'); setStatus('error'); }
+      } finally { clearTimeout(timer); }
+    })();
     return () => { active = false; controller.abort(); clearTimeout(timer); };
-  }, [attempt]);
+  }, [selected, attempt]);
 
-  return (
-    <SafeAreaView style={styles.screen}>
-      <StatusBar style="dark" />
-      <View style={styles.header}>
-        <Text style={styles.title}>Khasra</Text>
-        <Text style={styles.subtitle}>Punjab cadastral village map</Text>
-      </View>
-      <View style={styles.mapFrame}>
-        {status === 'ready' && (
-          <Map key={attempt} testID="village-map" style={StyleSheet.absoluteFill} mapStyle={mapStyle}
-            dragPan touchZoom doubleTapZoom touchRotate={false} touchPitch={false}
-            onRegionDidChange={event => setPosition(event.nativeEvent.center)}
-            onDidFinishRenderingMapFully={() => setRendered(true)}
-            onDidFailLoadingMap={() => setStatus('error')}>
-            <Camera ref={camera} initialViewState={{ bounds, padding: { top: 32, right: 32, bottom: 32, left: 32 } }} minZoom={12} maxZoom={19} />
-          </Map>
-        )}
-        {(status === 'loading' || (status === 'ready' && !rendered)) && (
-          <View style={styles.overlay}><ActivityIndicator size="large" color="#1e5b43" /><Text style={styles.message}>Loading live village map…</Text></View>
-        )}
-        {status === 'error' && (
-          <View style={styles.overlay}>
-            <Text style={styles.message}>The village map could not load.</Text>
-            <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={() => setAttempt(value => value + 1)}><Text style={styles.primaryButtonText}>Retry</Text></Pressable>
-          </View>
-        )}
-        {status === 'ready' && rendered && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Fit village map" style={styles.fitButton}
-            onPress={() => camera.current?.fitBounds(bounds, { padding: { top: 32, right: 32, bottom: 32, left: 32 }, duration: 350 })}>
-            <Text style={styles.fitText}>Fit map</Text>
-          </Pressable>
-        )}
-      </View>
-      <View style={styles.footer}>
-        <Text style={styles.coordinates}>Map center · {position[1].toFixed(5)}° N, {position[0].toFixed(5)}° E</Text>
-        <Text style={styles.caution}>Geographic display only · location accuracy unverified</Text>
-        <Text style={styles.attribution}>{sourceAttribution}</Text>
-      </View>
-    </SafeAreaView>
-  );
+  return <SafeAreaView style={styles.screen}>
+    <StatusBar style="dark" />
+    <View style={styles.header}>
+      <View style={styles.heading}><Text style={styles.title}>Khasra</Text>
+        <Pressable accessibilityRole="button" style={styles.change} onPress={() => setPickerOpen(v => !v)}><Text style={styles.fitText}>Choose village</Text></Pressable></View>
+      <Text style={styles.subtitle}>{selected ? `${selected.name} · ${selected.tehsil.name}` : 'Find your village cadastral map'}</Text>
+    </View>
+    {pickerOpen && <VillagePicker onClose={selected ? () => setPickerOpen(false) : undefined} onSelect={village => {
+      setMetadata(null); setPosition(null); setRendered(false); setStatus('loading');
+      setSelected(village); setAttempt(v => v + 1); setPickerOpen(false);
+    }} />}
+    <View style={styles.mapFrame}>
+      {status === 'ready' && current?.available && bounds && <Map key={`${selected!.id}-${attempt}`} testID="village-map"
+        style={StyleSheet.absoluteFill} mapStyle={mapStyle} dragPan touchZoom doubleTapZoom touchRotate={false} touchPitch={false}
+        onRegionDidChange={event => setPosition(event.nativeEvent.center)}
+        onDidFinishRenderingMapFully={() => setRendered(true)} onDidFailLoadingMap={() => { setError('The live village map could not load.'); setStatus('error'); }}>
+        <Camera ref={camera} initialViewState={{ bounds, padding: { top: 32, right: 32, bottom: 32, left: 32 } }} minZoom={12} maxZoom={19} />
+      </Map>}
+      {status === 'idle' && <View style={styles.overlay}><Text style={styles.message}>Search or browse, then choose a village to open its full map.</Text></View>}
+      {(status === 'loading' || (status === 'ready' && !rendered)) && <View style={styles.overlay}><ActivityIndicator size="large" color="#1e5b43" /><Text style={styles.message}>Loading live village map…</Text></View>}
+      {status === 'unavailable' && <View style={styles.overlay}><Text style={styles.message}>Map not yet verified for this village</Text><Text style={styles.detail}>Choose another village from the sample directory.</Text></View>}
+      {status === 'error' && <View style={styles.overlay}><Text accessibilityRole="alert" style={styles.message}>{error || 'The village map could not load.'}</Text>
+        <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={() => setAttempt(v => v + 1)}><Text style={styles.primaryButtonText}>Retry</Text></Pressable></View>}
+      {status === 'ready' && rendered && bounds && <Pressable accessibilityRole="button" accessibilityLabel="Fit village map" style={styles.fitButton}
+        onPress={() => camera.current?.fitBounds(bounds, { padding: { top: 32, right: 32, bottom: 32, left: 32 }, duration: 350 })}><Text style={styles.fitText}>Fit map</Text></Pressable>}
+    </View>
+    <View style={styles.footer}>
+      {position && <Text style={styles.coordinates}>Map center · {position[1].toFixed(5)}° N, {position[0].toFixed(5)}° E</Text>}
+      <Text style={styles.caution}>{current?.notice ?? 'Provisional viewing map · GPS and survey accuracy unverified'}</Text>
+      {current && <Text style={styles.attribution}>{current.attribution}</Text>}
+    </View>
+  </SafeAreaView>;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#f7f4ec', paddingTop: Platform.OS === 'android' ? NativeStatusBar.currentHeight ?? 0 : 0 },
-  header: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 14 },
-  title: { color: '#153d2c', fontSize: 29, fontWeight: '700' },
-  subtitle: { color: '#55685d', marginTop: 2, fontSize: 14 },
-  mapFrame: { flex: 1, marginHorizontal: 12, borderRadius: 12, overflow: 'hidden', backgroundColor: '#eee6d6' },
-  overlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f7f4ec' },
-  message: { color: '#153d2c', fontSize: 16, marginTop: 14, textAlign: 'center' },
-  primaryButton: { backgroundColor: '#1e5b43', borderRadius: 8, paddingHorizontal: 26, paddingVertical: 12, marginTop: 20 },
-  primaryButtonText: { color: 'white', fontSize: 16, fontWeight: '600' },
-  fitButton: { position: 'absolute', right: 14, bottom: 14, backgroundColor: '#fff', paddingHorizontal: 15, paddingVertical: 12, borderRadius: 8, elevation: 3 },
-  fitText: { color: '#153d2c', fontSize: 15, fontWeight: '600' },
-  footer: { paddingHorizontal: 20, paddingVertical: 12, gap: 3 },
-  coordinates: { color: '#153d2c', fontSize: 13, fontVariant: ['tabular-nums'] },
-  caution: { color: '#6f5944', fontSize: 12 },
-  attribution: { color: '#69786d', fontSize: 11 },
+  header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12 }, heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { fontSize: 25, fontWeight: '700', color: '#153d2c' }, subtitle: { marginTop: 4, fontSize: 14, color: '#68786b' },
+  change: { padding: 12, backgroundColor: '#e2ecdf', borderRadius: 8 }, mapFrame: { flex: 1, minHeight: 140, overflow: 'hidden' },
+  overlay: { ...StyleSheet.absoluteFill, backgroundColor: '#f7f4ec', alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
+  message: { color: '#153d2c', textAlign: 'center', fontSize: 16, lineHeight: 24 }, detail: { color: '#68786b', textAlign: 'center', fontSize: 13 },
+  primaryButton: { paddingHorizontal: 24, paddingVertical: 12, borderRadius: 8, backgroundColor: '#1e5b43' }, primaryButtonText: { color: 'white', fontWeight: '600' },
+  fitButton: { position: 'absolute', bottom: 16, right: 16, paddingVertical: 12, paddingHorizontal: 18, borderRadius: 8, backgroundColor: '#fffdf8', elevation: 3 },
+  fitText: { color: '#1e5b43', fontWeight: '600' }, footer: { paddingHorizontal: 16, paddingVertical: 10, gap: 4 },
+  coordinates: { color: '#153d2c', fontSize: 12, fontVariant: ['tabular-nums'] }, caution: { color: '#6f5944', fontSize: 11, lineHeight: 16 }, attribution: { color: '#69786d', fontSize: 11 },
 });

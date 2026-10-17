@@ -1,0 +1,40 @@
+// Client-independent contracts. Only Kisaan API routes belong in app requests.
+export type Bounds = [number, number, number, number];
+export type MapStatus = 'unverified' | 'extent_verified' | 'raster_verified' | 'unavailable';
+export interface VillageAlias {
+  name: string;
+  language: string;
+  type: string;
+  provenance: string;
+}
+export interface Village {
+  id: string;
+  name: string;
+  code: string;
+  district: { code: string; name: string };
+  tehsil: { code: string; name: string };
+  kanungo: { code: string; name: string };
+  patwar: { code: string; name: string };
+  aliases: VillageAlias[];
+  mapStatus: MapStatus;
+}
+export interface VillageMap {
+  village: Village;
+  available: boolean;
+  bounds: Bounds | null;
+  tilePath: string | null;
+  minZoom: number;
+  maxZoom: number;
+  attribution: string;
+  notice: string;
+  verifiedAt: string | null;
+}
+export const coverageNotice = 'Small verified sample of Punjab villages. This is not a statewide directory.';
+export interface VillageResults { villages: Village[]; limit: number; coverage: string }
+export interface BrowseResults {
+  level: 'district' | 'tehsil' | 'village';
+  items: { code: string; name: string }[];
+  villages: Village[];
+  coverage: string;
+  limit: number;
+}

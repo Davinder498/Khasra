@@ -1,0 +1,52 @@
+import type { Config } from '@netlify/functions';
+import { fail, query, villageId } from '../lib/http';
+import { getVillage, presentMap } from '../lib/registry';
+
+export function tileBounds(z: number, x: number, y: number): [number, number, number, number] {
+  const n = 2 ** z;
+  const latitude = (row: number) => Math.atan(Math.sinh(Math.PI * (1 - 2 * row / n))) * 180 / Math.PI;
+  return [x / n * 360 - 180, latitude(y + 1), (x + 1) / n * 360 - 180, latitude(y)];
+}
+
+export default async function handler(request: Request) {
+  if (request.method !== 'GET') return fail(405, 'Only GET is supported.');
+  let id: string, z: number, x: number, y: number;
+  try {
+    const params = query(request, ['village', 'z', 'x', 'y'], ['village', 'z', 'x', 'y']);
+    id = villageId(params.get('village'));
+    const raw = ['z', 'x', 'y'].map(key => params.get(key)!);
+    if (raw.some(value => !/^(0|[1-9]\d{0,5})$/.test(value))) throw new Error();
+    [z, x, y] = raw.map(Number);
+    if (z < 12 || z > 19 || x >= 2 ** z || y >= 2 ** z) throw new Error();
+  } catch { return fail(400, 'Use a valid village UUID and integer XYZ coordinates at zoom 12–19.'); }
+  let row;
+  try { row = await getVillage(id); }
+  catch { return fail(503, 'Village registry is temporarily unavailable.'); }
+  if (!row) return fail(404, 'Village not found.');
+  const map = presentMap(row);
+  if (!map.available || !map.bounds || !/^\d{15,17}$/.test(row.gis_code)) return fail(409, 'Map not yet verified for this village.');
+  const bounds = tileBounds(z, x, y);
+  if (bounds[2] <= map.bounds[0] || bounds[0] >= map.bounds[2] || bounds[3] <= map.bounds[1] || bounds[1] >= map.bounds[3]) {
+    return fail(404, 'Tile is outside the selected village.');
+  }
+  const url = new URL('https://gisbhunaksha.punjab.gov.in/WMS');
+  for (const [key, value] of Object.entries({
+    SERVICE: 'WMS', VERSION: '1.1.1', REQUEST: 'GetMap', FORMAT: 'image/png', TRANSPARENT: 'true',
+    LAYERS: 'VILLAGE_MAP', STYLES: 'VILLAGE_MAP', state: '03', gis_code: row.gis_code,
+    SRS: 'EPSG:4326', BBOX: bounds.join(','), WIDTH: '256', HEIGHT: '256',
+  })) url.searchParams.set(key, value);
+  try {
+    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(20_000) });
+    if (!response.ok || response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'image/png') {
+      return fail(502, 'Punjab WMS returned an invalid map response.');
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length < 8 || ![137, 80, 78, 71, 13, 10, 26, 10].every((byte, i) => bytes[i] === byte)) {
+      return fail(502, 'Punjab WMS returned an invalid PNG.');
+    }
+    return new Response(bytes, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' } });
+  } catch (cause) {
+    return fail(cause instanceof Error && cause.name === 'TimeoutError' ? 504 : 502, 'Punjab WMS is temporarily unavailable.');
+  }
+}
+export const config: Config = { path: '/api/punjab/village-tiles', rateLimit: { windowSize: 60, windowLimit: 360, aggregateBy: ['ip', 'domain'] } };

@@ -1,0 +1,25 @@
+# Generated with the pinned Supabase CLI, reduced to M2B local settings.
+# Hosted Khasra uses Postgres 17; this file configures local development only.
+project_id = "Khasra"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 100
+auto_expose_new_tables = false
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[studio]
+enabled = true
+port = 54323
+api_url = "http://127.0.0.1"

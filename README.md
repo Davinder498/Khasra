@@ -1,6 +1,8 @@
-# Kisaan — Milestone 0
+# Khasra — village maps and M2B registry
 
-A single-village cadastral map viewer using React, TypeScript, Vite and OpenLayers, with a controlled Netlify WMS function. No database, authentication or secrets.
+The preserved M0 web viewer uses React/OpenLayers and a controlled Netlify WMS function. The separate Expo/MapLibre native app now supports the approved M2B Supabase village registry, Punjabi/romanized search, district/tehsil browse and selection of verified live village maps. There is no application authentication, parcel selection, ownership or GPS feature.
+
+M2B uses only six evidenced registry villages and two owner-reviewed search aliases. It is not a statewide directory. See [implementation scope](docs/M2B-IMPLEMENTATION-SCOPE.md) and [validation/deployment status](docs/research/M2B-REGISTRY-VALIDATION.md).
 
 ## Run
 
@@ -8,6 +10,8 @@ Use Node.js 22.12+ (tested with 24.17) and pnpm 11.28.5.
 
 ```sh
 pnpm install
+# For M2B APIs, copy .env.example to .env and fill in the dedicated
+# Khasra project's publishable key. The M0 web viewer needs no env vars.
 pnpm dev
 ```
 
@@ -18,6 +22,23 @@ pnpm build      # TypeScript check and production bundle in dist/
 pnpm test       # Proxy validation and upstream failure tests
 pnpm typecheck # Standalone TypeScript check
 ```
+
+`pnpm test` includes real Postgres semantics via pinned PGlite: clean migration application, repeated seed, Unicode/alias search, duplicate-name fixtures, publication RLS, grants and actual public write rejection. It requires neither Docker nor hosted database credentials. `supabase/tests/registry-rls.sql` is the corresponding rollback-only hosted regression. The root `nodeLinker: hoisted` setting avoids Netlify Dev dependency-symlink failures on Windows. Supabase packages and CLI are pinned.
+
+For the mobile app, follow [mobile/README.md](mobile/README.md). Metro watches the portable API contracts in `shared/`; TypeScript checking alone is insufficient to validate an Expo bundle.
+
+## M2B API and database
+
+All mobile requests go to Khasra's API; the Supabase publishable key stays in Netlify's server environment (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`). No service-role key is needed. Use only dedicated project `vyszgrzpkdjrdmhizqyr`, never a BusSafe project. RLS and explicit grants expose published registry entries and aliases as read-only.
+
+- `/api/villages?q=Nanoharni` — bounded bilingual/name/code search.
+- `/api/villages/browse` → `?district=08` → `?district=08&tehsil=089` — seeded browsing.
+- `/api/villages/map?village=<internal UUID>` — status, attribution and eligible map bounds/tile path.
+- `/api/punjab/village-tiles?village=<internal UUID>&z=16&x=...&y=...` — verified, geographically bounded village tiles through the controlled adapter.
+
+The migration is in `supabase/migrations`, and the six-row, idempotent seed is `supabase/seed.sql`. `node scripts/build-m2b-seed.mjs` rebuilds the seed from checked-in evidence without network access. See the validation report before using migration tooling on the already-initialized hosted database: its dashboard-applied schema needs migration-history reconciliation first.
+
+With `pnpm dev` running and the server environment configured, `node scripts/verify-m2b-api.mjs` performs a small sequential live integration check and records evidence. `node scripts/verify-m2b-source.mjs` makes exactly four sequential Punjab requests to re-check the two explicitly listed additional villages; it requires subsequent visual review before verified seed generation. Neither script enumerates parcels or the statewide directory.
 
 ## Architecture
 
@@ -40,9 +61,9 @@ State `03`, GIS code `0808904533628011`, layer/style `VILLAGE_MAP`. The supplied
 
 ## GitHub and Netlify
 
-Work stays on `milestone-0-village-wms`. To publish, create/select the intended GitHub repository, add it as `origin`, and push this branch (not main). Import that repository into Netlify and select this branch for the milestone deployment, or use a pull request deploy preview. Netlify reads the build command, publish directory and functions directory from `netlify.toml`. No environment variables are required. GitHub remote and Netlify production deployment have not been created by this milestone.
+GitHub source is `Davinder498/Khasra`; the Netlify site is `khasra` with production branch `main`. M2B work stays on `milestone-2b-village-registry-search` and is submitted through a PR; do not merge automatically. Netlify reads build/functions settings from `netlify.toml`. M2B preview/release functions need the dedicated project's URL and publishable key in server environment scopes. The web M0 route still needs no environment configuration.
 
-The live service is external and can become unavailable; the page reports failures instead of drawing substitute map data. No village name was supplied, so the header uses a generic label. Geographic CRS correction and all search/parcel/GPS features are outside this milestone.
+The live service is external and can become unavailable; the page reports failures instead of drawing substitute map data. The preserved M0 header uses a generic label. M2B search and named selection are in the native app; coordinate correction, parcel selection and GPS remain outside the implemented scope.
 
 Verification on 2026-10-06: production build and all 18 tests passed. Desktop and 390 × 844 browser checks rendered the real map; pan/zoom issued new successful WMS requests. Both direct diagnostic and proxied requests returned 200 image/png. One image decoding warning occurred during viewport change/reload; the subsequent image loaded successfully. Netlify Dev also emitted an unrelated AI Gateway authorization warning from existing local account state, without blocking functions. pnpm reported a transitive Netlify CLI `unstorage`/`@netlify/blobs` peer warning. No lint configuration is included; TypeScript is checked by the build.
 

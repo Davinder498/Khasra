@@ -1,0 +1,166 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import search from '../netlify/functions/villages';
+import browse from '../netlify/functions/village-browse';
+import metadata from '../netlify/functions/village-map';
+import tiles from '../netlify/functions/village-tiles';
+import type { VillageRow } from '../netlify/lib/registry';
+
+const id = 'b9603bc2-c4ae-4c8f-a955-801b87124248';
+const row: VillageRow = {
+  id, name_raw: 'ਨਾਨੋਹਾਰਨੀ', village_code: '28011', gis_code: '0808904533628011',
+  district_code: '08', district_name_raw: 'ਗੁਰਦਾਸਪੁਰ', tehsil_code: '089', tehsil_name_raw: 'ਕਲਾਨੌਰ',
+  kanungo_code: '045', kanungo_name_raw: 'ਭੰਡਾਲ', patwar_code: '336', patwar_name_raw: 'ਭੰਡਾਲ',
+  map_status: 'raster_verified', geographic_bounds: [75.17184189347017,31.956417233638447,75.18793049251077,31.97068918680263],
+  verified_at: '2026-10-09T00:00:00Z', attribution: 'Punjab BhuNaksha', use_notice: 'Provisional viewing only; accuracy unverified.',
+  village_aliases: [{ name_raw: 'Nanoharni', language: 'pa-Latn', alias_type: 'human_reviewed', provenance: 'Project owner reviewed' }],
+};
+const png = new Uint8Array([137,80,78,71,13,10,26,10,0]);
+const request = (path: string) => new Request(`http://localhost${path}`);
+const validTile = `/api/punjab/village-tiles?village=${id}&z=16&x=46454&y=26621`;
+let fetcher: ReturnType<typeof vi.fn>;
+function dbResponse(data: unknown, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } }); }
+
+beforeEach(() => {
+  vi.stubEnv('SUPABASE_URL','https://vyszgrzpkdjrdmhizqyr.supabase.co');
+  vi.stubEnv('SUPABASE_PUBLISHABLE_KEY','sb_publishable_test');
+  fetcher = vi.fn().mockImplementation(async (input: string | URL) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/rpc/search_villages')) return dbResponse([row]);
+    if (url.pathname.endsWith('/rpc/browse_village_regions')) return dbResponse([{code:'08',name:'ਗੁਰਦਾਸਪੁਰ'}]);
+    if (url.hostname.endsWith('.supabase.co')) return dbResponse(row);
+    return new Response(png, { headers: { 'content-type': 'image/png' } });
+  });
+  vi.stubGlobal('fetch',fetcher);
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+describe('registry API through pinned Supabase SDK', () => {
+  it.each(['ਨਾਨੋਹਾਰਨੀ','Nanoharni','ਨਾਨੋ Nanoharni','0808904533628011'])(
+    'accepts Unicode/alias/code search and binds RPC arguments: %s', async q => {
+      const response = await search(request(`/api/villages?q=${encodeURIComponent(q)}`));
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.villages[0]).toMatchObject({ id, name: 'ਨਾਨੋਹਾਰਨੀ', aliases: [{ name: 'Nanoharni' }], district: {code:'08'}, tehsil:{code:'089'} });
+      expect(body.limit).toBe(20);
+      expect(body.coverage).toContain('not a statewide');
+      const [url, init] = fetcher.mock.calls[0];
+      expect(new URL(url).hostname).toBe('vyszgrzpkdjrdmhizqyr.supabase.co');
+      expect(JSON.parse(init.body)).toEqual({p_query:q,p_district:null,p_tehsil:null,p_limit:20});
+      expect(init.redirect).toBe('error'); expect(init.signal).toBeInstanceOf(AbortSignal);
+      expect(JSON.stringify(body)).not.toContain('gis_code');
+      expect(JSON.stringify(body)).not.toContain('sb_publishable');
+    });
+
+  it.each(['','?q=a','?q=ok&q=again','?q=ok&limit=100','?q=%25','?q='+ 'a'.repeat(81)])('rejects malformed or abusive search: %s', async suffix => {
+    expect((await search(request(`/api/villages${suffix}`))).status).toBe(400);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('returns explicit empty results and a safe retryable database failure', async () => {
+    fetcher.mockResolvedValueOnce(dbResponse([]));
+    expect((await (await search(request('/api/villages?q=zz'))).json()).villages).toEqual([]);
+    fetcher.mockResolvedValueOnce(dbResponse({message:'internal connection details'},500));
+    const response = await search(request('/api/villages?q=zz'));
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain('internal connection details');
+  });
+
+  it('browses seeded districts, tehsils and villages with opaque codes', async () => {
+    for (const [suffix,level] of [['','district'],['?district=08','tehsil'],['?district=08&tehsil=089','village']]) {
+      const response = await browse(request(`/api/villages/browse${suffix}`));
+      expect(response.status).toBe(200); expect((await response.json()).level).toBe(level);
+    }
+    expect(JSON.parse(fetcher.mock.calls[2][1].body)).toMatchObject({p_query:null,p_district:'08',p_tehsil:'089',p_limit:20});
+  });
+
+  it.each(['?tehsil=089','?district=8','?district=08&tehsil=89','?district=08&district=01','?state=03'])(
+    'rejects invalid browse queries: %s', async suffix => {
+      expect((await browse(request(`/api/villages/browse${suffix}`))).status).toBe(400);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+
+  it('resolves metadata with a UUID, approved bounds, attribution and an internal route', async () => {
+    const response = await metadata(request(`/api/villages/map?village=${id}`));
+    const body = await response.json();
+    expect(body.available).toBe(true); expect(body.bounds).toEqual(row.geographic_bounds);
+    expect(body.tilePath).toBe(`/api/punjab/village-tiles?village=${id}&z={z}&x={x}&y={y}`);
+    expect(body.notice).toContain('accuracy unverified');
+    const url = new URL(fetcher.mock.calls[0][0]);
+    expect(url.searchParams.get('id')).toBe(`eq.${id}`); expect(url.searchParams.get('published')).toBe('eq.true');
+    expect(JSON.stringify(body)).not.toContain('gisbhunaksha');
+  });
+
+  it.each(['unverified','extent_verified','unavailable'])('does not expose a loadable map for %s', async status => {
+    fetcher.mockResolvedValueOnce(dbResponse({...row,map_status:status}));
+    const body = await (await metadata(request(`/api/villages/map?village=${id}`))).json();
+    expect(body).toMatchObject({available:false,bounds:null,tilePath:null});
+  });
+
+  it('treats unknown/unpublished UUID as not found', async () => {
+    fetcher.mockResolvedValueOnce(dbResponse(null));
+    expect((await metadata(request(`/api/villages/map?village=${id}`))).status).toBe(404);
+  });
+
+  it.each(['','?village=0808904533628011','?village=nope',`?village=${id}&village=${id}`,`?village=${id}&gis_code=other`])(
+    'rejects missing/invalid/overridden UUID metadata queries: %s', async suffix => {
+      expect((await metadata(request(`/api/villages/map${suffix}`))).status).toBe(400); expect(fetcher).not.toHaveBeenCalled();
+    });
+
+  it('fails closed without config and rejects secret or legacy keys', async () => {
+    for (const key of ['','sb_secret_example','eyJlegacy']) {
+      vi.stubEnv('SUPABASE_PUBLISHABLE_KEY',key);
+      expect((await search(request('/api/villages?q=ok'))).status).toBe(503);
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('rejects non-GET on every endpoint', async () => {
+    for (const handler of [search,browse,metadata,tiles]) expect((await handler(new Request('http://localhost',{method:'POST'}))).status).toBe(405);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe('selected-village tile security and upstream failures', () => {
+  it('looks up the approved GIS code and fixes all WMS options server-side', async () => {
+    const response = await tiles(request(validTile)); expect(response.status).toBe(200);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const [url,init] = fetcher.mock.calls[1];
+    expect(url.origin+url.pathname).toBe('https://gisbhunaksha.punjab.gov.in/WMS');
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({state:'03',gis_code:row.gis_code,VERSION:'1.1.1',SRS:'EPSG:4326',LAYERS:'VILLAGE_MAP',WIDTH:'256',HEIGHT:'256'});
+    expect(init.redirect).toBe('error'); expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+  it.each(['z=11&x=1&y=1','z=20&x=1&y=1','z=-1&x=1&y=1','z=16&x=1.1&y=1','z=16&x=65536&y=1',
+    'z=16&x=1e3&y=1','z=16&x=01&y=1','z=16&x=1&x=2&y=1','z=16&x=1&y=1&BBOX=1,2,3,4','z=16&x=1&y=1&url=https://bad.test'])(
+    'rejects malformed XYZ and upstream override attempts: %s', async query => {
+      expect((await tiles(request(`/api/punjab/village-tiles?village=${id}&${query}`))).status).toBe(400); expect(fetcher).not.toHaveBeenCalled();
+    });
+  it.each(['','village=nope&','village=0808904533628011&'])(
+    'rejects invalid tile village identity: %s', async prefix => {
+      expect((await tiles(request(`/api/punjab/village-tiles?${prefix}z=16&x=1&y=1`))).status).toBe(400); expect(fetcher).not.toHaveBeenCalled();
+    });
+  it('rejects unknown UUID without reaching Punjab', async () => {
+    fetcher.mockResolvedValueOnce(dbResponse(null)); expect((await tiles(request(validTile))).status).toBe(404); expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    {...row,map_status:'extent_verified'}, {...row,map_status:'unavailable'}, {...row,geographic_bounds:null},
+    {...row,geographic_bounds:[75,32,74,33]}, {...row,gis_code:'bad'},
+  ])('rejects unverified/invalid village map records', async candidate => {
+    fetcher.mockResolvedValueOnce(dbResponse(candidate)); expect((await tiles(request(validTile))).status).toBe(409); expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it('rejects a tile outside the selected bounds before Punjab fetch', async () => {
+    expect((await tiles(request(`/api/punjab/village-tiles?village=${id}&z=16&x=0&y=0`))).status).toBe(404); expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    () => new Response('down',{status:503}), () => new Response('xml',{headers:{'content-type':'text/xml'}}),
+    () => new Response('not PNG',{headers:{'content-type':'image/png'}}),
+  ])('rejects invalid upstream responses', async upstream => {
+    fetcher.mockResolvedValueOnce(dbResponse(row)).mockResolvedValueOnce(upstream()); expect((await tiles(request(validTile))).status).toBe(502);
+  });
+  it.each([['TimeoutError',504],['TypeError',502]])('handles upstream %s safely', async (name,status) => {
+    fetcher.mockResolvedValueOnce(dbResponse(row)).mockRejectedValueOnce(Object.assign(new Error('sensitive upstream detail'),{name}));
+    const response = await tiles(request(validTile)); expect(response.status).toBe(status); expect(await response.text()).not.toContain('sensitive');
+  });
+  it('returns 503 when registry lookup fails', async () => {
+    fetcher.mockResolvedValueOnce(dbResponse({message:'db down'},500)); expect((await tiles(request(validTile))).status).toBe(503); expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,8 +1,8 @@
 # Architecture context
 
-## Current implementation (Milestone 0)
+## Preserved web implementation (Milestone 0)
 
-The web client is React + TypeScript + Vite with OpenLayers. Netlify serves the site and its function. GitHub is source control. No database or authentication is present; the database choice is intentionally undecided.
+The web client is React + TypeScript + Vite with OpenLayers. Netlify serves the site and its functions. GitHub is source control. The M0 viewer does not access the M2B database. No application authentication is implemented.
 
 `src/main.tsx` constructs an OpenLayers `ImageWMS` layer against Kisaan's `/api/punjab/wms` route. OpenLayers requests a fresh image for the current view when users pan or zoom. `src/punjab/config.ts` contains the one-village extent and WMS parameters. `netlify/functions/punjab-wms.ts` is a constrained adapter: it fixes the Punjab host and village/layer settings, accepts only bounded `BBOX`, `WIDTH`, and `HEIGHT` variations, and checks the upstream PNG response. The browser does not call Punjab directly.
 
@@ -12,8 +12,27 @@ The supplied native cadastral coordinates are deliberately used in an OpenLayers
 
 Punjab WMS and REST integrations must remain behind a Kisaan-controlled adapter/API. The adapter owns upstream URLs, protocol details, validation, error handling, and any future normalization. Expose stable Kisaan concepts such as villages and parcels to clients once their contracts are designed. Keep backend, GIS, and business rules independent of web-only state and OpenLayers APIs so web, Android, and iOS can use the same domain behavior. The exact backend structure and deployment technology beyond today's Netlify function are not decided.
 
-Do not select a database as part of architecture documentation. Milestone 2 is where registry/backend needs should inform that decision. Mobile foundation follows the shared backend/domain boundary.
+The approved M2B decision below selects registry storage. Future parcel, GPS and ownership scope remains undecided and separately gated.
 
 ## M2A prototype boundary
 
 The separate `mobile/` Expo/React Native app uses MapLibre's native raster map to request XYZ tiles from fixed `/api/punjab/mobile-tiles`. That Netlify function converts bounded XYZ coordinates to the observed Punjab WMS 1.1.1 geographic BBOX and fixes all upstream options for the M0 village. See [M2A validation](research/M2A-NATIVE-MAP-VALIDATION.md). This prototype does not change the M0 web function, native-coordinate WMS behavior, database decision, or later registry/parcel scope.
+
+## M2B shared registry and selected-village maps
+
+The approved storage is Supabase Postgres in dedicated Khasra project `vyszgrzpkdjrdmhizqyr`. `supabase/migrations` defines villages, aliases, constraints, indexes, invoker RPCs, explicit SELECT grants and publication-based RLS. The idempotent `supabase/seed.sql` preserves generated UUIDs on reapplication. No PostGIS, parcel/ownership storage or app authentication is introduced. Raw source names, native/unverified coordinates, exact source evidence and geographic-rendering evidence remain separate.
+
+`shared/villages.ts` defines portable API contracts. `netlify/lib/registry.ts` uses pinned `@supabase/supabase-js` with a server-configured publishable key, no session persistence and bounded requests. Clients receive names, hierarchy, availability and internal tile paths, without upstream GIS configuration or credentials.
+
+| API | Contract |
+| --- | --- |
+| `GET /api/villages?q=...` | 2–80 character search, Unicode normalization, literal prefix/substring aliases and codes, deterministic rank/order, maximum 20 results |
+| `GET /api/villages/browse[?district=08[&tehsil=089]]` | Seeded district/tehsil groups (cap 100) or villages (cap 20); coverage notice |
+| `GET /api/villages/map?village=<uuid>` | Selected village, verification status, attribution/notice, geographic bounds and tile path when eligible |
+| `GET /api/punjab/village-tiles?village=<uuid>&z=...&x=...&y=...` | Resolve published UUID through RLS; require raster verification and approved bounds; fixed WMS 1.1.1 EPSG:4326; zoom 12–19 and intersecting XYZ only |
+
+All endpoints reject unknown/duplicate keys and non-GET methods. Database RPCs bind input arguments and bound result counts. Netlify platform rules cap directory/metadata requests at 90/minute per IP/domain and tiles at 360/minute; production enforcement must be confirmed in deploy logs. There is no claim of a durable in-process limiter or rate enforcement in local development. Substring search deliberately scans the small registry; prefix and hierarchy indexes exist for growth, without a premature search service.
+
+`mobile/VillagePicker.tsx` implements debounced search, seeded browse, context disambiguation and retry states. `mobile/App.tsx` cancels stale selection requests, fetches map metadata, gates loading with a live center tile and remounts the native raster source/camera by UUID and retry attempt. Unverified selections show a clear message. Metro explicitly watches `shared/`. M0 and the legacy M2A fixed tile functions remain unchanged. Netlify uses esbuild; root pnpm uses a hoisted dependency layout to avoid Netlify Dev's Windows symlink permission failure.
+
+See [M2B validation](research/M2B-REGISTRY-VALIDATION.md) for database application/history, local/hosted checks and pending native interaction checks. Do not equate raster verification with GPS or survey accuracy.

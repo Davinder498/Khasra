@@ -8,6 +8,8 @@ Web is the initial development and validation platform. Android and iOS are firs
 
 ## Current scope
 
-Milestone 0 proves that one real Punjab village's cadastral map can render inside Kisaan through its own API. It uses a hardcoded village and displays Punjab's `VILLAGE_MAP` WMS image; it does not provide village search, parcel selection, location, ownership, or saved data. See [MILESTONES.md](MILESTONES.md) for sequence and status.
+The existing M0 web viewer proves that one real Punjab village's cadastral map can render through Kisaan's API. It remains a separate, hardcoded validation viewer.
+
+Approved M2B adds bilingual village search, district/tehsil browsing and selected-village native raster maps to the M2A Android prototype. The Supabase registry contains six evidenced villages across three districts, including three with geographic raster verification, two with native extents only and one without a usable extent. This is explicitly a small sample, not statewide coverage. English/romanized aliases are human-reviewed search spellings, not official names; Punjabi-only entries remain searchable. See [MILESTONES.md](MILESTONES.md) and [M2B scope](M2B-IMPLEMENTATION-SCOPE.md).
 
 Ownership information is outside the approved scope. Do not add it or bulk-download parcel data without explicit approval.
