@@ -25,7 +25,10 @@ Deno.serve(async(req:Request)=>{
  if((initial||0)>=cfg.max_resolved_villages){await db.from("bhunaksha_import_control").update({enabled:false,last_error:"Inventory safety cap reached; review before increasing",last_run_at:new Date().toISOString()}).eq("id",true);return json({status:"limit_reached",resolved:initial})}
  for(let i=0;i<Math.min(3,cfg.max_requests_per_run);i++){
   const {data:nodes,error:nodeError}=await db.from("bhunaksha_import_nodes").select("*").eq("status","queued").lte("next_attempt_at",new Date().toISOString()).order("depth",{ascending:false}).order("path_key").limit(1);
-  if(nodeError)throw nodeError;const n=nodes?.[0];if(!n)break;
+  if(nodeError)throw nodeError;
+  const {data:rootNodes,error:rootError}=await db.from("bhunaksha_import_nodes").select("*").eq("path_key","root").eq("status","queued").limit(1);
+  if(rootError)throw rootError;
+  const n=rootNodes?.[0]??nodes?.[0];if(!n)break;
   try{
    if(n.depth<5){
     const response=await source("rest/Levels/ListsAfterLevel",{state:"03",level:String(n.depth),codes:n.depth?n.codes.join(",")+",":"",hasmap:"false"});
