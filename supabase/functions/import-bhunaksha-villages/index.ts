@@ -6,7 +6,7 @@ async function source(path:string,params:Record<string,string>){
  const abort=new AbortController(), timer=setTimeout(()=>abort.abort(),12000);
  try{const r=await fetch("https://gisbhunaksha.punjab.gov.in/"+path,{method:"POST",redirect:"error",headers:{"content-type":"application/x-www-form-urlencoded","accept":"application/json"},body:new URLSearchParams(params),signal:abort.signal});
  if(!r.ok)throw Error("BhuNaksha HTTP "+r.status);
- const t=await r.text();if(t.length>1_000_000)throw Error("Oversized upstream response");return JSON.parse(t)}
+ const t=await r.text();if(t.length>1_000_000)throw Error("Oversized upstream response");if(!t.trim())throw Error("Empty upstream JSON response");try{return JSON.parse(t)}catch{throw Error("Malformed upstream JSON response")}}
  finally{clearTimeout(timer)}
 }
 Deno.serve(async(req:Request)=>{
@@ -52,10 +52,11 @@ Deno.serve(async(req:Request)=>{
    processed++;
   }catch(e){
    const message=String(e instanceof Error?e.message:e).slice(0,250);const fatal=/HTTP 401|HTTP 403|HTTP 429|Invalid level record|Unexpected hierarchy/.test(message);
+   const malformedVillage=n.depth===5&&/Empty upstream JSON response|Malformed upstream JSON response|Invalid extent result|Unexpected end of JSON input/.test(message);
    const exhausted=n.attempts>=2;
-   await db.from("bhunaksha_import_nodes").update({status:fatal||exhausted?"failed":"queued",last_error:message,attempts:n.attempts+1,next_attempt_at:new Date(Date.now()+600000).toISOString()}).eq("path_key",n.path_key);
-   await db.from("bhunaksha_import_control").update({enabled:!(fatal||exhausted),last_error:message,last_run_at:new Date().toISOString()}).eq("id",true);
-   return json({status:fatal||exhausted?"stopped":"retry",message,processed},fatal||exhausted?503:200);
+   await db.from("bhunaksha_import_nodes").update({status:!fatal&&exhausted&&malformedVillage?"unresolved":fatal||exhausted?"failed":"queued",last_error:message,attempts:n.attempts+1,next_attempt_at:new Date(Date.now()+600000).toISOString()}).eq("path_key",n.path_key);
+   await db.from("bhunaksha_import_control").update({enabled:!(fatal||(exhausted&&!malformedVillage)),last_error:message,last_run_at:new Date().toISOString()}).eq("id",true);
+   return json({status:fatal||(exhausted&&!malformedVillage)?"stopped":exhausted&&malformedVillage?"unresolved":"retry",message,processed},fatal||(exhausted&&!malformedVillage)?503:200);
   }
   if(i<2)await delay(1500);
  }
