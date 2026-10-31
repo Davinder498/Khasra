@@ -1,5 +1,15 @@
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 const respond=(data:unknown,status=200)=>Response.json(data,{status,headers:{"cache-control":"no-store"}});
+const describeError=(err:unknown):string=>{
+ if(err instanceof Error)return err.message.slice(0,650);
+ if(err!==null&&typeof err==="object"){
+  const e=err as Record<string,unknown>;
+  const diagnostic=["code","message","details","hint"].filter(k=>typeof e[k]==="string"&&String(e[k]).trim()).map(k=>k+"="+String(e[k]));
+  if(diagnostic.length)return diagnostic.join(" | ").replace(/\s+/g," ").slice(0,650);
+  try{return JSON.stringify(err).slice(0,650)}catch{return "Unserializable error"}
+ }
+ return String(err).slice(0,650);
+};
 async function upstream(endpoint:string,params:Record<string,string>){
  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),12000);
  try{const r=await fetch("https://gisbhunaksha.punjab.gov.in/rest/MapInfo/"+endpoint,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded","accept":"application/json"},body:new URLSearchParams(params),signal:controller.signal});
@@ -44,21 +54,25 @@ Deno.serve(async(req)=>{
   if(queueError)throw queueError;
   let success=0;
   for(const item of queued||[]){
+   let stage="request";
    try{
     const data=await upstream("getPlotInfo",{state:"03",giscode:village.gis_code,plotid:item.source_plot_id,plotno:item.plot_no_raw});
     if(!data||data.plotid!==item.source_plot_id||typeof data.the_geom!=="string"||!data.the_geom.startsWith("MULTIPOLYGON"))throw Error("Plot ID or geometry mismatch");
+    stage="payload_validation";
     const row={village_id:village.id,source_plot_id:item.source_plot_id,plot_no_raw:item.plot_no_raw,geometry_wkt_raw:data.the_geom,area_raw:data.area==null?null:String(data.area),map_area_raw:data.map_area==null?null:String(data.map_area),formatted_area_raw:data.area_formatted==null?null:String(data.area_formatted),source_data:data,source_checked_at:new Date().toISOString(),record_status:"unverified"};
+    stage="parcel_upsert";
     const {error:writeError}=await db.from("parcels").upsert(row,{onConflict:"village_id,source_plot_id"});
     if(writeError)throw writeError;
+    stage="checkpoint_update";
     const {error:doneError}=await db.from("parcel_import_inventory").update({status:"done",attempts:item.attempts+1,source_checked_at:new Date().toISOString(),last_error:null}).eq("village_id",village.id).eq("source_plot_id",item.source_plot_id);
     if(doneError)throw doneError;
     success++;
    }catch(e){
-    const message=String(e instanceof Error?e.message:e).slice(0,220);
+    const message=(stage+": "+describeError(e)).slice(0,700);
     const blocked=/Source HTTP (401|403|429)/.test(message);
     const exhausted=item.attempts>=2;
     await db.from("parcel_import_inventory").update({status:blocked||exhausted?"failed":"queued",attempts:item.attempts+1,last_error:message,next_attempt_at:new Date(Date.now()+600000).toISOString()}).eq("village_id",village.id).eq("source_plot_id",item.source_plot_id);
-    if(blocked){await db.from("parcel_import_control").update({enabled:false,last_error:message,last_run_at:new Date().toISOString()}).eq("id",true);return respond({status:"blocked",error:message},503)}
+    if(blocked){await db.from("parcel_import_control").update({enabled:false,last_error:message,last_run_at:new Date().toISOString()}).eq("id",true);return respond({status:blocked?"source_blocked":"review_required",error:message},503)}
    }
    await new Promise(resolve=>setTimeout(resolve,1500));
   }
@@ -66,7 +80,7 @@ Deno.serve(async(req)=>{
   await db.from("parcel_import_control").update({enabled:!review,phase:review?"review":"details",last_run_at:new Date().toISOString()}).eq("id",true);
   return respond({status:review?"pilot_ready_for_review":"progress",saved_this_run:success,total_saved:newDone,inventory:cfg.inventory_count});
  }catch(e){
-  const msg=String(e instanceof Error?e.message:e).slice(0,250);
+  const msg=("worker: "+describeError(e)).slice(0,700);
   await db.from("parcel_import_control").update({enabled:false,last_error:msg,last_run_at:new Date().toISOString()}).eq("id",true);
   return respond({status:"stopped",error:msg},503);
  }
