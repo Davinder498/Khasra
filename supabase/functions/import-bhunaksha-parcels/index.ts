@@ -39,6 +39,13 @@ Deno.serve(async(req)=>{
   if(cfg.phase!=="details")return respond({status:"paused_phase",phase:cfg.phase});
   const {count:done,error:countError}=await db.from("parcel_import_inventory").select("*",{count:"exact",head:true}).eq("village_id",village.id).eq("status","done");
   if(countError)throw countError;
+  const {count:failed,error:failedError}=await db.from("parcel_import_inventory").select("*",{count:"exact",head:true}).eq("village_id",village.id).eq("status","failed");
+  if(failedError)throw failedError;
+  if((failed||0)>0){await db.from("parcel_import_control").update({enabled:false,phase:"review",last_error:"Parcel failures require review",last_run_at:new Date().toISOString()}).eq("id",true);return respond({status:"review_required",failed},503)}
+  const {count:waiting,error:waitingError}=await db.from("parcel_import_inventory").select("*",{count:"exact",head:true}).eq("village_id",village.id).eq("status","queued");
+  if(waitingError)throw waitingError;
+  if((waiting||0)===0 && (done||0)<cfg.inventory_count){await db.from("parcel_import_control").update({enabled:false,phase:"review",last_error:"Incomplete inventory: no queued work",last_run_at:new Date().toISOString()}).eq("id",true);return respond({status:"incomplete",done,inventory:cfg.inventory_count},503)}
+
   if((done||0)>=cfg.pilot_max_details){await db.from("parcel_import_control").update({enabled:false,phase:"review",last_run_at:new Date().toISOString()}).eq("id",true);return respond({status:"pilot_limit_reached",done})}
   const {data:queued,error:queueError}=await db.from("parcel_import_inventory").select("source_plot_id,plot_no_raw,attempts").eq("village_id",village.id).eq("status","queued").lte("next_attempt_at",new Date().toISOString()).order("source_ordinal").limit(Math.min(cfg.max_requests_per_run,cfg.pilot_max_details-(done||0)));
   if(queueError)throw queueError;
@@ -58,7 +65,7 @@ Deno.serve(async(req)=>{
     const blocked=/Source HTTP (401|403|429)/.test(message);
     const exhausted=item.attempts>=2;
     await db.from("parcel_import_inventory").update({status:blocked||exhausted?"failed":"queued",attempts:item.attempts+1,last_error:message,next_attempt_at:new Date(Date.now()+600000).toISOString()}).eq("village_id",village.id).eq("source_plot_id",item.source_plot_id);
-    if(blocked){await db.from("parcel_import_control").update({enabled:false,last_error:message,last_run_at:new Date().toISOString()}).eq("id",true);return respond({status:"blocked",error:message},503)}
+    if(blocked||exhausted){await db.from("parcel_import_control").update({enabled:false,phase:"review",last_error:message,last_run_at:new Date().toISOString()}).eq("id",true);return respond({status:"blocked",error:message},503)}
    }
    await new Promise(resolve=>setTimeout(resolve,1500));
   }
