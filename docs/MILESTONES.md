@@ -17,3 +17,7 @@ The M2A mobile foundation and M2B shared backend/domain boundary now exist. Andr
 
 Ownership functionality and bulk parcel downloads are not authorized by this roadmap. Each milestone requires explicit approval before work starts.
 
+
+## Subsequent explicit authorization — statewide backend parcel import (2026-11-01)
+
+The owner subsequently approved continuous village and parcel acquisition in the dedicated Khasra Supabase project. The parcel importer is implemented as an independently controlled five-minute Cron with a guarded queue selecting **only villages already resolved by the other village-directory Cron**. The queue advances after full source-ID/geometry reconciliation; problematic villages are quarantined for review rather than marked complete. The first village Muzaffar Pur has 478/478 imported; Nanoharni is the second village. See [Statewide parcel import](research/STATEWIDE-PARCEL-IMPORT.md). This explicit approval supersedes the preceding restriction **for backend import only**. Public owner display, measurement features, and GPS accuracy remain separate decisions.

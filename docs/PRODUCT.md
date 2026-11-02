@@ -13,3 +13,7 @@ The existing M0 web viewer proves that one real Punjab village's cadastral map c
 Approved M2B adds bilingual village search, district/tehsil browsing and selected-village native raster maps to the M2A Android prototype. The Supabase registry contains six evidenced villages across three districts, including three with geographic raster verification, two with native extents only and one without a usable extent. This is explicitly a small sample, not statewide coverage. English/romanized aliases are human-reviewed search spellings, not official names; Punjabi-only entries remain searchable. See [MILESTONES.md](MILESTONES.md) and [M2B scope](M2B-IMPLEMENTATION-SCOPE.md).
 
 Ownership information is outside the approved scope. Do not add it or bulk-download parcel data without explicit approval.
+
+## Explicit parcel acquisition authorization (2026-11-01)
+
+The project owner subsequently authorized continuous statewide parcel acquisition from the already imported village directory. This supersedes the original six-village / no-parcel restriction for **backend import operations only**. The mobile/web public UI, legal ownership accuracy, reuse permissions, and field-grade GPS alignment remain separately gated. [Statewide parcel importer design](research/STATEWIDE-PARCEL-IMPORT.md).
