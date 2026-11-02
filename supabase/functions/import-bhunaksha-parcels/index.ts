@@ -28,8 +28,14 @@ Deno.serve(async(req)=>{
  const {data:cfg,error:cfgErr}=await db.from("parcel_import_control").select("*").eq("id",true).single();
  if(cfgErr||!cfg)return respond({error:"Control missing"},503);
  if(!cfg.enabled)return respond({status:"paused"});
- const {data:village,error:vErr}=await db.from("villages").select("gis_code,id").eq("id",cfg.village_id).single();
- if(vErr||village?.gis_code!=="0100101009030352")return respond({error:"Wrong village"},503);
+ const {data:village,error:vErr}=await db.from("villages").select("gis_code,id,map_status,published").eq("id",cfg.village_id).single();
+ const supportedPilotVillages=new Set(["0100101009030352","0808904533628011"]);
+ if(vErr||!village||!supportedPilotVillages.has(village.gis_code)||
+    village.map_status!=="raster_verified"||village.published!==true){
+   return respond({error:"Village not approved for parcel pilot"},503);
+ }
+ const {data:queue,error:queueErr}=await db.from("parcel_village_queue").select("status").eq("village_id",village.id).single();
+ if(queueErr||queue?.status!=="running")return respond({error:"Village not active in parcel queue"},503);
  try{
   if(cfg.phase==="inventory"){
    const data=await upstream("getMapPlots",{state:"03",giscode:village.gis_code});
@@ -44,12 +50,17 @@ Deno.serve(async(req)=>{
    if(error||count!==rows.length)throw Error("Inventory count mismatch");
    const {error:updateError}=await db.from("parcel_import_control").update({phase:"details",inventory_count:rows.length,last_error:null,last_run_at:new Date().toISOString()}).eq("id",true);
    if(updateError)throw updateError;
+   await db.from("parcel_village_queue").update({source_inventory_count:rows.length,last_checked_at:new Date().toISOString()}).eq("village_id",village.id).eq("status","running");
    return respond({status:"inventory_saved",source_features:rows.length});
   }
   if(cfg.phase!=="details")return respond({status:"paused_phase",phase:cfg.phase});
   const {count:done,error:countError}=await db.from("parcel_import_inventory").select("*",{count:"exact",head:true}).eq("village_id",village.id).eq("status","done");
   if(countError)throw countError;
-  if((done||0)>=cfg.pilot_max_details){await db.from("parcel_import_control").update({enabled:false,phase:"review",last_run_at:new Date().toISOString()}).eq("id",true);return respond({status:"pilot_limit_reached",done})}
+  if((done||0)>=cfg.pilot_max_details){
+   await db.from("parcel_import_control").update({enabled:false,phase:"review",last_run_at:new Date().toISOString()}).eq("id",true);
+   await db.from("parcel_village_queue").update({status:"review",last_checked_at:new Date().toISOString()}).eq("village_id",village.id);
+   return respond({status:"pilot_limit_reached",done});
+  }
   const {data:queued,error:queueError}=await db.from("parcel_import_inventory").select("source_plot_id,plot_no_raw,attempts").eq("village_id",village.id).eq("status","queued").lte("next_attempt_at",new Date().toISOString()).order("source_ordinal").limit(Math.min(cfg.max_requests_per_run,cfg.pilot_max_details-(done||0)));
   if(queueError)throw queueError;
   let success=0;
@@ -78,6 +89,7 @@ Deno.serve(async(req)=>{
   }
   const newDone=(done||0)+success,review=newDone>=cfg.pilot_max_details;
   await db.from("parcel_import_control").update({enabled:!review,phase:review?"review":"details",last_run_at:new Date().toISOString()}).eq("id",true);
+  if(review)await db.from("parcel_village_queue").update({status:"review",last_checked_at:new Date().toISOString()}).eq("village_id",village.id);
   return respond({status:review?"pilot_ready_for_review":"progress",saved_this_run:success,total_saved:newDone,inventory:cfg.inventory_count});
  }catch(e){
   const msg=("worker: "+describeError(e)).slice(0,700);
