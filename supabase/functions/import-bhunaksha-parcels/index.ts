@@ -118,54 +118,75 @@ async function work(db:DB,c:Control){
   await updateControl(db,{enabled:false,phase:"review"});
   return json({status:"pilot_limit_reached",done,village_id:c.village_id});
  }
- const limit=Math.min(c.max_requests_per_run,c.auto_advance?2:Math.max(0,c.pilot_max_details-done));
+ const workStartedAt=Date.now();
+ // Bounded batches: max two concurrent upstream calls, 26s source budget, 45s Cron timeout.
+ const limit=Math.min(Math.max(1,c.max_requests_per_run),c.auto_advance?25:Math.max(0,c.pilot_max_details-done));
  const {data:items,error:itemsErr}=await db.from("parcel_import_inventory")
   .select("source_plot_id,plot_no_raw,attempts").eq("village_id",c.village_id).eq("status","queued")
   .lte("next_attempt_at",now()).order("source_ordinal").limit(limit);
  if(itemsErr)throw itemsErr;
  let saved=0;
- for(const item of items||[]){
-  let stage="source_request";
-  try{
-   const data=await upstream("getPlotInfo",village.gis_code,item);
-   stage="source_validation";
-   if(!data||data.plotid!==item.source_plot_id||typeof data.the_geom!=="string"||!data.the_geom.startsWith("MULTIPOLYGON"))
+ let permissionError:string|null=null,reviewError:string|null=null,throttleError:string|null=null;
+ const selected=items||[];
+ for(let start=0;start<selected.length;start+=2){
+  if(Date.now()-workStartedAt>32000)break;
+  const outcomes=await Promise.allSettled(selected.slice(start,start+2).map(async(item)=>{
+   let stage="source_request";
+   try{
+    const data=await upstream("getPlotInfo",village.gis_code,item);
+    stage="source_validation";
+    if(!data||data.plotid!==item.source_plot_id||typeof data.the_geom!=="string"||!data.the_geom.startsWith("MULTIPOLYGON"))
      throw new Error("Mismatched plot ID or absent MULTIPOLYGON");
-   const row={village_id:c.village_id,source_plot_id:item.source_plot_id,plot_no_raw:item.plot_no_raw,
-    geometry_wkt_raw:data.the_geom,area_raw:data.area==null?null:String(data.area),
-    map_area_raw:data.map_area==null?null:String(data.map_area),
-    formatted_area_raw:data.area_formatted==null?null:String(data.area_formatted),
-    source_data:data,source_checked_at:now(),record_status:"unverified"};
-   stage="parcel_upsert";
-   const {error:upErr}=await db.from("parcels").upsert(row,{onConflict:"village_id,source_plot_id"});
-   if(upErr)throw upErr;
-   stage="inventory_checkpoint";
-   const {error:ckErr}=await db.from("parcel_import_inventory").update({
-    status:"done",attempts:item.attempts+1,source_checked_at:now(),last_error:null
-   }).eq("village_id",c.village_id).eq("source_plot_id",item.source_plot_id);
-   if(ckErr)throw ckErr;
-   saved++;
-  }catch(e){
-   const message=(stage+": "+describe(e)).slice(0,700);
-   const globallyBlocked=/Source HTTP (401|403|429)/.test(message)||/code=(42501|42P01)/.test(message);
-   const exhausted=item.attempts>=2;
-   const {error:errWrite}=await db.from("parcel_import_inventory").update({
-    status:globallyBlocked||exhausted?"failed":"queued",
-    attempts:item.attempts+1,last_error:message,next_attempt_at:new Date(Date.now()+600000).toISOString()
-   }).eq("village_id",c.village_id).eq("source_plot_id",item.source_plot_id);
-   if(errWrite)throw errWrite;
-   if(globallyBlocked){
-    await updateQueue(db,c.village_id,{status:"blocked",last_error:message});
-    await updateControl(db,{enabled:false,phase:"review",last_error:message});
-    return json({status:"globally_paused",village_id:c.village_id,error:message},503);
+    const row={village_id:c.village_id,source_plot_id:item.source_plot_id,plot_no_raw:item.plot_no_raw,
+     geometry_wkt_raw:data.the_geom,area_raw:data.area==null?null:String(data.area),
+     map_area_raw:data.map_area==null?null:String(data.map_area),
+     formatted_area_raw:data.area_formatted==null?null:String(data.area_formatted),
+     source_data:data,source_checked_at:now(),record_status:"unverified"};
+    stage="parcel_upsert";
+    const {error:upErr}=await db.from("parcels").upsert(row,{onConflict:"village_id,source_plot_id"});
+    if(upErr)throw upErr;
+    stage="inventory_checkpoint";
+    const {error:ckErr}=await db.from("parcel_import_inventory").update({
+     status:"done",attempts:item.attempts+1,source_checked_at:now(),last_error:null
+    }).eq("village_id",c.village_id).eq("source_plot_id",item.source_plot_id);
+    if(ckErr)throw ckErr;
+    saved++;
+   }catch(e){
+    const message=(stage+": "+describe(e)).slice(0,700);
+    const blocked=/Source HTTP (401|403)/.test(message)||/code=(42501|42P01)/.test(message);
+    const throttled=/Source HTTP (429|500|502|503|504)/.test(message);
+    const exhausted=!throttled&&item.attempts>=2;
+    const {error:errWrite}=await db.from("parcel_import_inventory").update({
+     status:blocked||exhausted?"failed":"queued",
+     attempts:item.attempts+(throttled?0:1),last_error:message,
+     next_attempt_at:new Date(Date.now()+(throttled?900000:600000)).toISOString()
+    }).eq("village_id",c.village_id).eq("source_plot_id",item.source_plot_id);
+    if(errWrite)throw errWrite;
+    if(blocked)permissionError=message;
+    else if(throttled)throttleError=message;
+    else if(exhausted)reviewError=message;
    }
-   if(exhausted){
-    await updateQueue(db,c.village_id,{status:"review",last_error:message});
-    await updateControl(db,{phase:"review",last_error:message});
-    return json({status:"village_needs_review",village_id:c.village_id,error:message});
-   }
+  }));
+  const rejected=outcomes.find(x=>x.status==="rejected");
+  if(rejected?.status==="rejected")throw rejected.reason;
+  // All in-flight parcels checkpointed before transitions or backoff.
+  if(permissionError){
+   await updateQueue(db,c.village_id,{status:"blocked",last_error:permissionError});
+   await updateControl(db,{enabled:false,phase:"review",last_error:permissionError});
+   return json({status:"globally_paused",village_id:c.village_id,error:permissionError,saved_this_run:saved},503);
   }
-  await new Promise(resolve=>setTimeout(resolve,1500));
+  if(reviewError){
+   await updateQueue(db,c.village_id,{status:"review",last_error:reviewError});
+   await updateControl(db,{phase:"review",last_error:reviewError});
+   return json({status:"village_needs_review",village_id:c.village_id,error:reviewError,saved_this_run:saved});
+  }
+  if(throttleError){
+   // 429 means source cooldown, not corrupt inventory or permanently failed village.
+   await updateQueue(db,c.village_id,{last_error:throttleError,next_attempt_at:new Date(Date.now()+900000).toISOString()});
+   await updateControl(db,{last_error:throttleError});
+   return json({status:"source_backoff",village_id:c.village_id,saved_this_run:saved,retry_after_minutes:15});
+  }
+  if(start+2<selected.length)await new Promise(resolve=>setTimeout(resolve,1000));
  }
  const newDone=done+saved;
  if(newDone>=c.inventory_count!){
