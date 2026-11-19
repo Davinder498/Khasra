@@ -55,3 +55,7 @@ No public UI change, statewide import restart, rate increase above ten per minut
 ### Area and projection consistency check
 
 A source-versus-geometry computation across the imported Chuharpur and Nanoharni parcels found `map_area_raw` numerically equal to `gis.st_area(native_geometry)` within rounding precision. The raw native PostGIS geometry has SRID **0** (unknown), while transformed viewing geometry is tagged EPSG:4326. Previous bounded research found EPSG:32643 projection mathematically consistent with selected Punjab BhuNaksha geographic values, but this **does not independently certify the cadastral datum, official area unit, or legal acreage**. Preserve original source area fields and unit confidence instead of silently asserting legal measurements.
+
+### Correctness hardening — acceptance criteria (Nov 19)
+
+The `village_core_import_audit.fully_resolved_core` gate was tightened to require *each source feature* to have a valid source identity, preserved khasra status (including legitimate blanks), a valid polygon, stored source area **with verified units**, ownership classified as `acquired` or `source_empty`, and original measurements classified as `acquired` or `source_empty`. Merely removing `pending` rows is no longer sufficient: explicit `retrieval_failed` and `needs_review` measurement statuses cannot pass. A new `area_units_verified` audit count shows the unit-check gap. This intentionally keeps Chuharpur core acceptance false even if all 177 geometries import successfully.
