@@ -17,3 +17,7 @@ Ownership information is outside the approved scope. Do not add it or bulk-downl
 ## Explicit parcel acquisition authorization (2026-11-01)
 
 The project owner subsequently authorized continuous statewide parcel acquisition from the already imported village directory. This supersedes the original six-village / no-parcel restriction for **backend import operations only**. The mobile/web public UI, legal ownership accuracy, reuse permissions, and field-grade GPS alignment remain separately gated. [Statewide parcel importer design](research/STATEWIDE-PARCEL-IMPORT.md).
+
+## District-first complete core-data acquisition decision (2026-11-18)
+
+The project owner prioritizes **complete core parcel data, village by village, district by district**, rather than statewide polygon counts. Core: source plot ID and khasra label, original native/geographic polygons, source area and verified units, source original Karam measurements, and available ownership/revenue fields. PNIU and other metadata are enrichment. Missing source dimensions and owner responses must remain explicit gaps, never silently complete. First reference village: Muzaffar Pur in Jalandhar. See [district-first core import](research/DISTRICT-FIRST-CORE-IMPORT.md).
