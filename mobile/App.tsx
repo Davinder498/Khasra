@@ -9,7 +9,7 @@ import { VillagePicker } from './VillagePicker';
 type SavedVillageMap = {
   type: 'FeatureCollection';
   features: { type: 'Feature'; geometry: unknown; properties: { khasra: string | null; mapAreaRaw: string | null } }[];
-  metadata: { villageId: string; latestSourceCheck: string | null; notice: string };
+  metadata: { villageId: string; oldestSourceCheck: string | null; latestSourceCheck: string | null; notice: string };
 };
 async function readSavedMap(map: VillageMap, signal: AbortSignal): Promise<SavedVillageMap> {
   if (!map.backupMapPath) throw new Error('No saved map is available for this village.');
@@ -163,7 +163,7 @@ export default function App() {
     <View style={styles.footer}>
       {position && <Text style={styles.coordinates}>Map center · {position[1].toFixed(5)}° N, {position[0].toFixed(5)}° E</Text>}
       <Text style={styles.caution}>{current?.notice ?? 'Provisional viewing map · GPS and survey accuracy unverified'}</Text>
-      {showingSaved && <Text style={styles.savedNotice}>Saved cadastral map · BhuNaksha is unavailable. Khasra outlines are from Kisaan's stored database. Original Karam annotations are not backed up. Latest source check: {savedMap?.metadata.latestSourceCheck?.slice(0, 10) ?? 'unknown'}.</Text>}
+      {showingSaved && <Text style={styles.savedNotice}>Saved cadastral map · BhuNaksha is unavailable. Khasra outlines are from Kisaan's stored database. Original Karam annotations are not backed up. Source checks: {savedMap?.metadata.oldestSourceCheck?.slice(0, 10) ?? 'unknown'} to {savedMap?.metadata.latestSourceCheck?.slice(0, 10) ?? 'unknown'}. Records may be outdated.</Text>}
       {showOriginalLengths && !showingSaved && current?.measurementTilePath && <Text style={styles.caution}>
         Original BhuNaksha LENGTH_KRM overlay · rendered labels only · not verified numeric survey dimensions
       </Text>}
