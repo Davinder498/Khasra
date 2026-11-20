@@ -30,3 +30,11 @@ The project owner explicitly approved `Nanoharni` and `Muzaffar Pur` as romanize
 ## Approved backend bulk parcel ingestion (2026-11-01)
 
 The project owner separately authorized the BhuNaksha parcel acquisition workflow described in [Statewide Parcel Import](research/STATEWIDE-PARCEL-IMPORT.md). `POST /rest/MapInfo/getMapPlots` supplies two parallel arrays, `id` (unique source feature ID) and `kide` (possibly duplicate/blank khasra label). `POST /rest/MapInfo/getPlotInfo` with state, GIS code, both `plotno` and `plotid` retrieves matching feature geometry, area and sometimes raw revenue-owner text. The importer preserves each source ID and raw text, treats blanks as unknown features (not assumed legal parcels), and keeps owner shares unverified. This backend ingestion approval supersedes the historic no-bulk-download directive above; downstream legal/survey assertions, publication, and upstream reuse/access issues remain unresolved.
+
+## Original Karam map annotations — verified raster-only pilot (2026-11-20)
+
+BhuNaksha `getLayers(TABLE_LAYER_MASTER)` provides `LENGTH_KRM` (master ID `c8JskKkQTvyWcMpKwtkg0Q`, geometry type `MULTILINESTRING`) for Nanoharni and Chuharpur, Gurdaspur. Isolated WMS `OVERLAY_LAYER` requests with `overlay_codes=<ID>,` and source-derived bounds returned **nontransparent** 256×256 PNGs in both the previously proven native WMS format (1.3.0) and mobile geographic format (1.1.1 EPSG:4326). Pixel evidence and exact limitations are in [district pilot](research/DISTRICT-FIRST-CORE-IMPORT.md).
+
+The controlled Netlify adapter adds a single named optional `length-krm` source overlay for **published/raster-verified Nanoharni only**. Client code cannot supply layer IDs, GIS codes, WMS style, coordinates outside allowed tile bounds, or arbitrary upstream URLs. The mobile viewer and M0 web proof render source-backed labels separately over the base village map when enabled.
+
+This is an image layer, **not a structured original numeric per-parcel length dataset**. `parcel_measurements` is not populated by these PNGs, and the layer must not be used to claim verified survey dimensions or on-ground GPS accuracy. Missing ownership stays distinct from failed ownership retrieval.
