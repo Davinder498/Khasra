@@ -23,6 +23,7 @@ function App() {
   const [showLengths, setShowLengths] = useState(false);
   const [showingSaved, setShowingSaved] = useState(false);
   const [savedLastChecked, setSavedLastChecked] = useState<string | null>(null);
+  const [savedFirstChecked, setSavedFirstChecked] = useState<string | null>(null);
   const [lengthStatus, setLengthStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
 
@@ -97,6 +98,7 @@ function App() {
         savedLayer.setVisible(true);
         setShowingSaved(true);
         setShowLengths(false);
+        setSavedFirstChecked(data.metadata.oldestSourceCheck ?? null);
         setSavedLastChecked(data.metadata.latestSourceCheck ?? null);
         setStatus('ready');
       } catch {
@@ -138,7 +140,7 @@ function App() {
         )}
         {showingSaved && <div className="saved-map-notice" role="status">
           Saved parcel map · Original Karam annotations are not backed up.
-          Last source check: {savedLastChecked?.slice(0, 10) ?? 'unknown'}.
+          Source checks: {savedFirstChecked?.slice(0, 10) ?? 'unknown'} to {savedLastChecked?.slice(0, 10) ?? 'unknown'}. Records may be outdated.
         </div>}
         <div className="map-tools">
           {!showingSaved && <button type="button" aria-pressed={showLengths} onClick={() => {
