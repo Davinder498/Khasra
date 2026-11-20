@@ -71,7 +71,7 @@ export default function App() {
         { id: 'saved-outline', type: 'line' as const, source: 'savedParcels',
           paint: { 'line-color': '#386646', 'line-width': 1.4 } },
         { id: 'saved-khasra', type: 'symbol' as const, source: 'savedParcels',
-          layout: { 'text-field': ['coalesce', ['get', 'khasra'], ''], 'text-size': 11 },
+          layout: { 'text-field': '{khasra}', 'text-size': 11 },
           paint: { 'text-color': '#244f35' } },
       ] : []),
     ],
