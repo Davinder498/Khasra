@@ -49,6 +49,9 @@ export function presentMap(row: VillageRow): VillageMap {
     measurementTilePath: available && row.gis_code === '0808904533628011'
       ? `/api/punjab/village-tiles?village=${row.id}&z={z}&x={x}&y={y}&overlay=length-krm`
       : null,
+    // Saved backup remains closed at the API until source republication rights are approved.
+    backupMapPath: available && row.gis_code === '0808904533628011'
+      ? `/api/punjab/village-backup?village=${row.id}&projection=geographic` : null,
     minZoom: 12, maxZoom: 19, attribution: row.attribution, notice: row.use_notice, verifiedAt: row.verified_at,
   };
 }
