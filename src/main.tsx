@@ -11,6 +11,10 @@ import './style.css';
 function App() {
   const target = useRef<HTMLDivElement>(null);
   const sourceRef = useRef<ImageWMS | null>(null);
+  const lengthsRef = useRef<ImageLayer | null>(null);
+  const lengthSourceRef = useRef<ImageWMS | null>(null);
+  const [showLengths, setShowLengths] = useState(false);
+  const [lengthStatus, setLengthStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
 
   useEffect(() => {
@@ -26,10 +30,27 @@ function App() {
     source.on('imageloadend', () => setStatus('ready'));
     source.on('imageloaderror', () => setStatus('error'));
 
+    const originalLengths = new ImageWMS({
+      url: `${wmsPath}?overlay=length-krm`,
+      params: {
+        ...villageWmsParams,
+        LAYERS: 'OVERLAY_LAYER',
+        STYLES: 'OVERLAY_LAYER',
+        overlay_codes: 'c8JskKkQTvyWcMpKwtkg0Q,',
+      },
+      ratio: 1,
+      hidpi: false,
+    });
+    lengthSourceRef.current = originalLengths;
+    originalLengths.on('imageloadstart', () => setLengthStatus('loading'));
+    originalLengths.on('imageloadend', () => setLengthStatus('ready'));
+    originalLengths.on('imageloaderror', () => setLengthStatus('error'));
+    const lengthsLayer = new ImageLayer({ source: originalLengths, visible: false });
+    lengthsRef.current = lengthsLayer;
     const view = new View({ projection: 'EPSG:3857' });
     const map = new Map({
       target: target.current,
-      layers: [new ImageLayer({ source })],
+      layers: [new ImageLayer({ source }), lengthsLayer],
       view,
     });
     view.fit(villageExtent, { size: map.getSize(), padding: [24, 24, 24, 24] });
@@ -38,6 +59,8 @@ function App() {
     return () => {
       resize.disconnect();
       sourceRef.current = null;
+      lengthSourceRef.current = null;
+      lengthsRef.current = null;
       map.dispose();
     };
   }, []);
@@ -54,6 +77,21 @@ function App() {
             <button onClick={() => sourceRef.current?.refresh()}>Retry</button>
           </div>
         )}
+        <div className="map-tools">
+          <button type="button" aria-pressed={showLengths} onClick={() => {
+            const next = !showLengths;
+            lengthsRef.current?.setVisible(next);
+            setShowLengths(next);
+            if (!next) setLengthStatus('idle');
+          }}>
+            {showLengths ? 'Hide Karam labels' : 'Show Karam labels'}
+          </button>
+          {showLengths && <p>Original BhuNaksha LENGTH_KRM map labels · not verified survey measurements</p>}
+          {showLengths && lengthStatus === 'loading' && <span role="status">Loading source labels…</span>}
+          {showLengths && lengthStatus === 'error' && <div role="alert">
+            Original labels unavailable. <button onClick={() => lengthSourceRef.current?.refresh()}>Retry</button>
+          </div>}
+        </div>
         <div className="credit">Map source: Punjab BhuNaksha</div>
       </main>
     </div>
