@@ -44,3 +44,9 @@ The project owner explicitly approved continuous parcel importing. Dedicated Kha
 ## Bounded original measurement overlays (2026-11-20)
 
 The mobile selected-village metadata optionally exposes a **Kisaan-owned** `measurementTilePath`, only for separately pixel-verified and already published raster villages. The controlled tile adapter pins BhuNaksha `OVERLAY_LAYER`/`LENGTH_KRM` ID on the server and uses the same WMS 1.1.1 EPSG:4326 BBOX and tile size as the base cadastral tile; a web M0 proxy uses its existing fixed native WMS configuration. Both reject unknown source parameters and never expose arbitrary WMS configuration to clients. Visual overlays are distinct from persisted `parcel_measurements` and legal/survey boundary measurements.
+
+## Resilient live-first map fallback (2026-11-20)
+
+The native and web clients first request the official Punjab BhuNaksha WMS tile. A missing/failed tile can trigger a **separate** Kisaan-controlled saved-map endpoint. Supabase's private `kisaan_emergency_map` RPC returns source-reconciled PostGIS polygons as geographic GeoJSON (mobile), or original native XY GeoJSON (the deliberately fixed M0 web view). Client-side map code renders these independently of BhuNaksha; it never invents original LENGTH_KRM labels. GeoJSON metadata includes source checked-at range, not a claim of current official accuracy.
+
+The Netlify endpoint has a strict one-village allowlist, bounded payload and limits, and only contacts Supabase with a **server-only** service key. It must remain fail-closed unless `KISAAN_BACKUP_PUBLISH_APPROVED=true` is deliberately configured after the actual Punjab source-data rights have been reviewed. `service_role` RPC execute rights only; no direct anonymous access to private parcels or owner tables is granted. This is a limited standby capability, not yet a public failover service.
