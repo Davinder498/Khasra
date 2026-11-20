@@ -45,6 +45,10 @@ export function presentMap(row: VillageRow): VillageMap {
   return {
     village: presentVillage(row), available, bounds: available ? bounds : null,
     tilePath: available ? `/api/punjab/village-tiles?village=${row.id}&z={z}&x={x}&y={y}` : null,
+    // Bounded, source-verified pilot only: Nanoharni LENGTH_KRM raster is nontransparent in WMS 1.1.1.
+    measurementTilePath: available && row.gis_code === '0808904533628011'
+      ? `/api/punjab/village-tiles?village=${row.id}&z={z}&x={x}&y={y}&overlay=length-krm`
+      : null,
     minZoom: 12, maxZoom: 19, attribution: row.attribution, notice: row.use_notice, verifiedAt: row.verified_at,
   };
 }
