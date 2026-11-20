@@ -85,6 +85,7 @@ describe('registry API through pinned Supabase SDK', () => {
     expect(body.available).toBe(true); expect(body.bounds).toEqual(row.geographic_bounds);
     expect(body.tilePath).toBe(`/api/punjab/village-tiles?village=${id}&z={z}&x={x}&y={y}`);
     expect(body.measurementTilePath).toBe(`/api/punjab/village-tiles?village=${id}&z={z}&x={x}&y={y}&overlay=length-krm`);
+    expect(body.backupMapPath).toBe(`/api/punjab/village-backup?village=${id}&projection=geographic`);
     expect(body.notice).toContain('accuracy unverified');
     const url = new URL(fetcher.mock.calls[0][0]);
     expect(url.searchParams.get('id')).toBe(`eq.${id}`); expect(url.searchParams.get('published')).toBe('eq.true');
@@ -94,7 +95,7 @@ describe('registry API through pinned Supabase SDK', () => {
   it.each(['unverified','extent_verified','unavailable'])('does not expose a loadable map for %s', async status => {
     fetcher.mockResolvedValueOnce(dbResponse({...row,map_status:status}));
     const body = await (await metadata(request(`/api/villages/map?village=${id}`))).json();
-    expect(body).toMatchObject({available:false,bounds:null,tilePath:null,measurementTilePath:null});
+    expect(body).toMatchObject({available:false,bounds:null,tilePath:null,measurementTilePath:null,backupMapPath:null});
   });
 
   it('treats unknown/unpublished UUID as not found', async () => {
