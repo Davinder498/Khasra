@@ -11,7 +11,7 @@ import './style.css';
 function App() {
   const target = useRef<HTMLDivElement>(null);
   const sourceRef = useRef<ImageWMS | null>(null);
-  const lengthsRef = useRef<ImageLayer | null>(null);
+  const lengthsRef = useRef<ImageLayer<ImageWMS> | null>(null);
   const lengthSourceRef = useRef<ImageWMS | null>(null);
   const [showLengths, setShowLengths] = useState(false);
   const [lengthStatus, setLengthStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
