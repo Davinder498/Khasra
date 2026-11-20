@@ -71,3 +71,35 @@ The private `village_core_source_capabilities` records for these two samples now
 **App integration on this PR:** `netlify/functions/village-tiles.ts` now accepts only the exact optional `overlay=length-krm` parameter for a previously raster-verified, published **Nanoharni** village. GIS code, layer ID, styles, CRS, bounds and tile resolution are server owned. `netlify/functions/punjab-wms.ts` supports the same tightly constrained source layer for the original single-village web viewer. The mobile and web viewers have a show/hide original annotation toggle with clear non-survey disclaimers. Other villages remain disabled until equivalent source-pixel and map-bounds verification. No raw owner data or unrestricted WMS endpoint is exposed to clients.
 
 **Remaining before second village:** maintain a review log of original measurements as raster-only (not numeric), validate the app's manual map rendering on mobile and web, and preserve the distinction between source-complete inventory and incomplete numeric measurements. Do not mark Gurdaspur complete, do not claim 40/min capacity, and do not change the approved district automatically. The existing four-hour scheduled report task's enabled/disabled state is intentionally unchanged.
+
+## Emergency backup of cadastral maps — initial pilot (2026-11-20)
+
+### Product decision
+Kisaan is a **land-information viewer**, not a survey or official demarcation device. Punjab BhuNaksha remains the primary live source; the already imported database is intended as a backup if the Punjab website becomes unavailable. The backup must remain independently drawable, not just a table of plot IDs.
+
+### What has been independently verified
+- The **Nanoharni** village registry row is published and raster-verified with **688 of 688** valid, source-reconciled stored polygons.
+- The private Supabase RPC `kisaan_emergency_map(village_id, projection)` produces complete GeoJSON (688 matching source features), in geographic or native map coordinates, entirely from stored PostGIS polygons **without any BhuNaksha request**.
+- Each returned shape has its source feature ID, exact supplied khasra label (or null for blank), and source raw map-area value. Metadata gives the earliest/latest source observation times. **No owner name, ownership share, raw source JSON, or original Karam measurement image is included.**
+- The RPC explicitly denies `anon` and `authenticated`; only the internal `service_role` may call it. It refuses villages other than the published/verified Nanoharni pilot, rejects unreconciled inventories and caps at 2,000 features. The 688-feature response is compact enough for an initial on-demand map.
+- The Netlify `/api/punjab/village-backup` route, with a single approved village and strict rate limits, can call this RPC **only if** the owner has approved republication and configured a server-side Supabase secret. It is **disabled by default** through `KISAAN_BACKUP_PUBLISH_APPROVED !== 'true'`.
+- Web proof and mobile app code can detect live-map failures and draw saved polygons with khasra numbers; saved mode shows a clearly labelled last-source-check date and notes that original Karam labels are unavailable. The overlay is limited to Nanoharni while permissions and testing are pending.
+- The app's existing live-map attempt comes first. If the saved-map route remains disabled, the interface shows an error rather than falsely claiming the backup is available.
+
+### What is NOT guaranteed
+1. **Original Karam annotations**: `LENGTH_KRM` currently comes from BhuNaksha's WMS image layer. Its original numeric labels have not been extracted into a reproducible independent dataset; after upstream failure the saved vector map cannot recreate them.
+2. **Ownership display**: raw owner and share information is backed up privately in `parcels.source_data` and `parcel_ownership_entries`, but this first public-facing fallback API intentionally omits it until legal/reuse/privacy controls are settled and a separate safe parcel-details endpoint exists.
+3. **Source changes**: `oldestSourceCheck` and `latestSourceCheck` are timestamps of different parcels, not proof that the entire village was refreshed simultaneously. Stale data must be labelled.
+4. **End-to-end release**: PR code and API tests do not establish a published Netlify release, an approved public use license, a real outage failover rehearsal, or a mobile on-device smoke test.
+5. **Other village coverage**: the single-village 2,000-feature limit is deliberate. Larger villages need chunked/tiled spatial queries and separately verified map coverage. 49 imported villages are not 49 public backup-ready villages.
+6. **Hosting independence**: this handles an outage of BhuNaksha **only while Kisaan's Netlify/Supabase infrastructure is available**. A separate database disaster-recovery export is needed for an outage of our own providers.
+
+### Source permission checkpoint
+The Punjab state government's published copyright page describes permission being required for reproducing portal material; the generic NIC BhuNaksha policy is not sufficient evidence of a license for this *specific* Punjab GIS/ownership dataset. Identify/obtain the correct data-reuse authorization, proper attribution and permitted owner-data use before enabling public fallback. The database RPC may be tested privately without exposing those saved records to app users.
+
+### Recommended next development stage
+1. Confirm exact reuse/publication rights and intended attribution.
+2. Check the app on a device with a simulated BhuNaksha failure and approved temporary backend access; verify shapes/labels and the source-date notice.
+3. Add a permission-scoped ownership-details fallback with visible checked-at dates.
+4. Prove a durable, independent copy of original Karam labels or transparently mark the measurement overlay unavailable during an outage.
+5. Extend to all verified villages with scale-aware limits and district-level audit before auto-enabling production fallback.
