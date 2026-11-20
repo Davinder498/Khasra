@@ -46,10 +46,17 @@ Deno.serve(async(req:Request)=>{
  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token)))).map(n=>n.toString(16).padStart(2,"0")).join("");
  const {data:auth,error}=await db.from("bhunaksha_import_control").select("shared_token_sha256").eq("id",true).single();
  if(error||auth?.shared_token_sha256!==digest)return json({error:"Unauthorized"},401);
+ const payload=await req.json().catch(()=>({}));
+ const chuharpur=payload?.giscode==="0808700200428279";
+ if(payload?.giscode!==undefined&&!["0808700200428279","0808904533628011"].includes(payload.giscode))
+  return json({error:"Only approved pilot village codes accepted"},400);
+ const giscode=chuharpur?"0808700200428279":"0808904533628011";
+ const native=chuharpur?"548500,3543240,548660,3543400":"516935,3537115,517095,3537275";
+ const geo=chuharpur?"75.5136,32.0243,75.5153,32.0256":"75.17930,31.96995,75.18085,31.97115";
  const tests=[
-  {name:"native_1300",version:"1.3.0",coord:"CRS",srs:"EPSG:3857",bbox:"516935,3537115,517095,3537275",style:"OVERLAY_LAYER"},
-  {name:"geographic_1100",version:"1.1.1",coord:"SRS",srs:"EPSG:4326",bbox:"75.17930,31.96995,75.18085,31.97115",style:"OVERLAY_LAYER"},
-  {name:"geographic_1100_empty_style",version:"1.1.1",coord:"SRS",srs:"EPSG:4326",bbox:"75.17930,31.96995,75.18085,31.97115",style:""}
+  {name:"native_1300",version:"1.3.0",coord:"CRS",srs:"EPSG:3857",bbox:native,style:"OVERLAY_LAYER"},
+  {name:"geographic_1100",version:"1.1.1",coord:"SRS",srs:"EPSG:4326",bbox:geo,style:"OVERLAY_LAYER"},
+  {name:"geographic_1100_empty_style",version:"1.1.1",coord:"SRS",srs:"EPSG:4326",bbox:geo,style:""}
  ];
  const outcomes=[];
  for(const t of tests){
@@ -57,7 +64,7 @@ Deno.serve(async(req:Request)=>{
    const u=new URL("https://gisbhunaksha.punjab.gov.in/WMS");
    for(const [k,v] of Object.entries({SERVICE:"WMS",VERSION:t.version,REQUEST:"GetMap",
     LAYERS:"OVERLAY_LAYER",STYLES:t.style,FORMAT:"image/png",TRANSPARENT:"true",WIDTH:"256",HEIGHT:"256",
-    BBOX:t.bbox,state:"03",gis_code:"0808904533628011",overlay_codes:"c8JskKkQTvyWcMpKwtkg0Q,"}))
+    BBOX:t.bbox,state:"03",gis_code:giscode,overlay_codes:"c8JskKkQTvyWcMpKwtkg0Q,"}))
     u.searchParams.set(k,v);
    u.searchParams.set(t.coord,t.srs);
    const response=await fetch(u,{redirect:"error",signal:AbortSignal.timeout(12000)});
@@ -66,5 +73,5 @@ Deno.serve(async(req:Request)=>{
     bytes:bytes.length,pixels:response.ok&&bytes.length<1500000?await alphaPixels(bytes):null});
   }catch(e){outcomes.push({test:t.name,error:e instanceof Error?e.message.slice(0,130):"unknown"})}
  }
- return json({status:"source_overlay_probe",giscode:"0808904533628011",outcomes});
+ return json({status:"source_overlay_probe",giscode,outcomes});
 });
