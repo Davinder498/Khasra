@@ -24,20 +24,26 @@ export default function App() {
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'unavailable' | 'error'>('idle');
   const [error, setError] = useState('');
   const [rendered, setRendered] = useState(false);
+  const [showOriginalLengths, setShowOriginalLengths] = useState(false);
   const [position, setPosition] = useState<[number, number] | null>(null);
   const current = metadata?.village.id === selected?.id ? metadata : null;
   const bounds = current?.bounds as LngLatBounds | null;
+  const lengthTiles = current?.available && showOriginalLengths ? current.measurementTilePath : null;
   const mapStyle = useMemo<StyleSpecification>(() => ({
     version: 8, name: 'Khasra selected village map',
     sources: current?.available && bounds && current.tilePath ? { punjab: {
       type: 'raster', tiles: [`${apiBase}${current.tilePath}`], tileSize: 256, minzoom: 12, maxzoom: 19,
       bounds, attribution: current.attribution,
-    } } : {} as StyleSpecification['sources'],
+    }, ...(lengthTiles ? { originalLengths: {
+      type: 'raster', tiles: [`${apiBase}${lengthTiles}`], tileSize: 256, minzoom: 12, maxzoom: 19,
+      bounds, attribution: current.attribution,
+    } } : {}) } : {} as StyleSpecification['sources'],
     layers: [
       { id: 'canvas', type: 'background', paint: { 'background-color': '#f7f4ec' } },
       ...(current?.available ? [{ id: 'cadastral', type: 'raster' as const, source: 'punjab', paint: { 'raster-opacity': 1 } }] : []),
+      ...(lengthTiles ? [{ id: 'original-krm', type: 'raster' as const, source: 'originalLengths', paint: { 'raster-opacity': 1 } }] : []),
     ],
-  }), [current, bounds]);
+  }), [current, bounds, lengthTiles]);
 
   useEffect(() => {
     if (!selected) return;
@@ -71,7 +77,7 @@ export default function App() {
     </View>
     {pickerOpen && <VillagePicker onClose={selected ? () => setPickerOpen(false) : undefined} onSelect={village => {
       setMetadata(null); setPosition(null); setRendered(false); setStatus('loading');
-      setSelected(village); setAttempt(v => v + 1); setPickerOpen(false);
+      setShowOriginalLengths(false); setSelected(village); setAttempt(v => v + 1); setPickerOpen(false);
     }} />}
     <View style={styles.mapFrame}>
       {status === 'ready' && current?.available && bounds && <Map key={`${selected!.id}-${attempt}`} testID="village-map"
@@ -85,12 +91,21 @@ export default function App() {
       {status === 'unavailable' && <View style={styles.overlay}><Text style={styles.message}>Map not yet verified for this village</Text><Text style={styles.detail}>Choose another village from the sample directory.</Text></View>}
       {status === 'error' && <View style={styles.overlay}><Text accessibilityRole="alert" style={styles.message}>{error || 'The village map could not load.'}</Text>
         <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={() => setAttempt(v => v + 1)}><Text style={styles.primaryButtonText}>Retry</Text></Pressable></View>}
+      {status === 'ready' && rendered && current?.measurementTilePath && <Pressable
+        accessibilityRole="button" accessibilityLabel={showOriginalLengths ? 'Hide original Karam map annotations' : 'Show original Karam map annotations'}
+        accessibilityState={{ selected: showOriginalLengths }} style={styles.lengthButton}
+        onPress={() => setShowOriginalLengths(v => !v)}>
+        <Text style={styles.fitText}>{showOriginalLengths ? 'Hide Karam labels' : 'Show Karam labels'}</Text>
+      </Pressable>}
       {status === 'ready' && rendered && bounds && <Pressable accessibilityRole="button" accessibilityLabel="Fit village map" style={styles.fitButton}
         onPress={() => camera.current?.fitBounds(bounds, { padding: { top: 32, right: 32, bottom: 32, left: 32 }, duration: 350 })}><Text style={styles.fitText}>Fit map</Text></Pressable>}
     </View>
     <View style={styles.footer}>
       {position && <Text style={styles.coordinates}>Map center · {position[1].toFixed(5)}° N, {position[0].toFixed(5)}° E</Text>}
       <Text style={styles.caution}>{current?.notice ?? 'Provisional viewing map · GPS and survey accuracy unverified'}</Text>
+      {showOriginalLengths && current?.measurementTilePath && <Text style={styles.caution}>
+        Original BhuNaksha LENGTH_KRM overlay · rendered labels only · not verified numeric survey dimensions
+      </Text>}
       {current && <Text style={styles.attribution}>{current.attribution}</Text>}
     </View>
   </SafeAreaView>;
@@ -105,6 +120,7 @@ const styles = StyleSheet.create({
   message: { color: '#153d2c', textAlign: 'center', fontSize: 16, lineHeight: 24 }, detail: { color: '#68786b', textAlign: 'center', fontSize: 13 },
   primaryButton: { paddingHorizontal: 24, paddingVertical: 12, borderRadius: 8, backgroundColor: '#1e5b43' }, primaryButtonText: { color: 'white', fontWeight: '600' },
   fitButton: { position: 'absolute', bottom: 16, right: 16, paddingVertical: 12, paddingHorizontal: 18, borderRadius: 8, backgroundColor: '#fffdf8', elevation: 3 },
+  lengthButton: { position: 'absolute', top: 16, left: 16, paddingVertical: 12, paddingHorizontal: 15, borderRadius: 8, backgroundColor: '#fffdf8', elevation: 3 },
   fitText: { color: '#1e5b43', fontWeight: '600' }, footer: { paddingHorizontal: 16, paddingVertical: 10, gap: 4 },
   coordinates: { color: '#153d2c', fontSize: 12, fontVariant: ['tabular-nums'] }, caution: { color: '#6f5944', fontSize: 11, lineHeight: 16 }, attribution: { color: '#69786d', fontSize: 11 },
 });
