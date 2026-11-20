@@ -40,3 +40,7 @@ See [M2B validation](research/M2B-REGISTRY-VALIDATION.md) for database applicati
 ## Deployed statewide parcel import foundation (2026-11-01)
 
 The project owner explicitly approved continuous parcel importing. Dedicated Khasra Supabase now contains `parcel_import_control`, `parcel_village_queue`, `parcel_import_inventory`, `parcels`, and `parcel_ownership_entries`, with private RLS, source-ID uniqueness, PostGIS geometry materialization and reconciliation. A five-minute Edge Function worker acquires a single-flight lease, imports only villages with `bhunaksha_import_nodes.depth=5,status='done'` matching their exact GIS code, and advances after source-feature reconciliation. No client calls Punjab directly, and no public parcel/owner API was added. See [workflow and limits](research/STATEWIDE-PARCEL-IMPORT.md).
+
+## Bounded original measurement overlays (2026-11-20)
+
+The mobile selected-village metadata optionally exposes a **Kisaan-owned** `measurementTilePath`, only for separately pixel-verified and already published raster villages. The controlled tile adapter pins BhuNaksha `OVERLAY_LAYER`/`LENGTH_KRM` ID on the server and uses the same WMS 1.1.1 EPSG:4326 BBOX and tile size as the base cadastral tile; a web M0 proxy uses its existing fixed native WMS configuration. Both reject unknown source parameters and never expose arbitrary WMS configuration to clients. Visual overlays are distinct from persisted `parcel_measurements` and legal/survey boundary measurements.
