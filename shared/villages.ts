@@ -25,6 +25,8 @@ export interface VillageMap {
   tilePath: string | null;
   /** Optional original BhuNaksha LENGTH_KRM image overlay. Not structured measurements. */
   measurementTilePath?: string | null;
+  /** Complete saved polygon map, offered only on an approved source-verified pilot. */
+  backupMapPath?: string | null;
   minZoom: number;
   maxZoom: number;
   attribution: string;
