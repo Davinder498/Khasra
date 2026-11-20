@@ -20,3 +20,5 @@ button { cursor: pointer; font: inherit; }
 .map-tools span { display: block; margin-top: .35rem; color: #204d35; }
 .map-tools div[role="alert"] { margin-top: .35rem; color: #8c3328; }
 .map-tools div[role="alert"] button { margin-left: .4rem; }
+
+.saved-map-notice { position: absolute; bottom: 1.4rem; left: 1rem; max-width: min(29rem, calc(100% - 2rem)); background: #fff6da; border: 1px solid #b79b5f; color: #644913; padding: .7rem .9rem; border-radius: 7px; font-size: .83rem; line-height: 1.45; pointer-events: none; }
