@@ -30,39 +30,7 @@ export default async function handler(request: Request): Promise<Response> {
   }
   const url = process.env.SUPABASE_URL;
   const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !new RegExp(`^https://${PROJECT}\\.supabase\\.co/?import type { Config } from '@netlify/functions';
-import { createClient } from '@supabase/supabase-js';
-import { fail, query, villageId } from '../lib/http';
-
-// Emergency map uses only stored, reconciled polygons. No Punjab BhuNaksha
-// request is made here. NEVER return source_data, owner names, owner shares,
-// contact details, or direct access to arbitrary private database tables.
-const PILOT_VILLAGE = '565eb9e2-e822-4a13-826a-fdac55f6a2d5';
-const PROJECT = 'vyszgrzpkdjrdmhizqyr';
-
-export default async function handler(request: Request): Promise<Response> {
-  if (request.method !== 'GET') return fail(405, 'Only GET is supported.');
-  let id: string;
-  let projection: 'geographic' | 'native';
-  try {
-    const params = query(request, ['village', 'projection'], ['village']);
-    id = villageId(params.get('village'));
-    const requested = params.get('projection') ?? 'geographic';
-    if (requested !== 'geographic' && requested !== 'native') throw new Error('Unsupported map projection');
-    projection = requested;
-  } catch {
-    return fail(400, 'A valid village UUID and supported map projection are required.');
-  }
-  if (id !== PILOT_VILLAGE) return fail(404, 'No verified saved map is available for this village.');
-
-  // Fail closed while Punjab source-data republication permissions are reviewed.
-  // Set this only after the owner confirms the rights to display this backup.
-  if (process.env.KISAAN_BACKUP_PUBLISH_APPROVED !== 'true') {
-    return fail(503, 'The saved map is not yet available for public viewing.');
-  }
-  const url = process.env.SUPABASE_URL;
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  ).test(url) || !secret) {
+  if (!url || !/^https:\/\/vyszgrzpkdjrdmhizqyr\.supabase\.co\/?$/.test(url) || !secret) {
     return fail(503, 'Saved map service is not configured.');
   }
   try {
