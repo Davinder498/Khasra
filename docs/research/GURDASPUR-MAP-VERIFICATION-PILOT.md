@@ -45,3 +45,7 @@ The actual 20 full images were downloaded from the private GitHub Actions artifa
 Controlled source-identity-checked UPDATE `scripts/operations/enable-reviewed-gurdaspur-19.sql` was executed against project `vyszgrzpkdjrdmhizqyr`; returned `planned=19, eligible=19, enabled=19`. Pre-existing Nanoharni verification was preserved, and Gurdaspur now has 20 published raster-verified source map paths; Punjab total 22. Separate directory trigger shows all 19 as `raster_verified`. No parcel importer, backup policy, village names, GIS codes or Android UI changed.
 
 **Still required:** Verify actual public Netlify map/XYZ tile responses for representative new villages and check Android interactions on a physical phone. For larger rollouts, maintain bounded rate and human/robust image checks, preserving failures without claiming map absence.
+
+### Hosted API confirmation (2026-11-22)
+
+A separate one-time run [45068398552](https://github.com/Davinder498/Khasra/actions/runs/45068398552) confirmed that the deployed Khasra Netlify API returns `available:true`, geographically bounded metadata, and valid actual 256px live Punjab BhuNaksha PNG tiles for **Chuharpur**, **Sundar**, and the pre-existing **Nanoharni** control. All three returned HTTP 200 and source tiles with cadastral drawing pixels. The active app still requires phone-level village-selection and parcel-selection testing for new villages. Neither one-off GitHub workflow is retained in main; regular CI must not repeatedly request government WMS tiles.
