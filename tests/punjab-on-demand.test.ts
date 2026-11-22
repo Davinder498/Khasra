@@ -87,8 +87,11 @@ describe('Province-wide live map on demand (not a verified-map publication)',()=
     expect(calls.mock.calls.some(([url])=>String(url).includes('getVVVVExtentGeoref'))).toBe(true);
   });
   it('does not CDN-cache unavailable or missing-source map results',async()=>{
-    calls.mockImplementationOnce(async()=>json(directory))
-      .mockImplementationOnce(async()=>json({gisCode:gis,xmin:null,ymin:null,xmax:null,ymax:null}));
+    // Use another source GIS identity: the successful previous test may have
+    // populated the deliberately short-lived in-memory cache for Chuharpur.
+    const missingGis='0201600602337507';
+    calls.mockImplementationOnce(async()=>json({...directory,gis_code:missingGis}))
+      .mockImplementationOnce(async()=>json({gisCode:missingGis,xmin:null,ymin:null,xmax:null,ymax:null}));
     const response=await metadata(request('/api/villages/map?village='+id));
     expect(response.status).toBe(200);
     const payload=await response.json();
