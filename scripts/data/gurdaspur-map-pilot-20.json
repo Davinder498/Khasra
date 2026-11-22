@@ -1,0 +1,126 @@
+{
+  "purpose": "Manual 20-entry geographic-raster pilot; candidate list from original Punjab Bhunaksha entries in Khasra Supabase on 2026-11-22",
+  "districtCode": "08",
+  "entries": [
+    {
+      "label": "Nanoharni",
+      "tehsilCode": "089",
+      "villageCode": "28011",
+      "gisCode": "0808904533628011"
+    },
+    {
+      "label": "Chuharpur",
+      "tehsilCode": "087",
+      "villageCode": "28279",
+      "gisCode": "0808700200428279"
+    },
+    {
+      "label": "Sundar",
+      "tehsilCode": "087",
+      "villageCode": "28292",
+      "gisCode": "0808700200428292"
+    },
+    {
+      "label": "Balaggan",
+      "tehsilCode": "088",
+      "villageCode": "28437",
+      "gisCode": "0808802017828437"
+    },
+    {
+      "label": "Nainkot",
+      "tehsilCode": "088",
+      "villageCode": "28422",
+      "gisCode": "0808802017928422"
+    },
+    {
+      "label": "Momanpur",
+      "tehsilCode": "089",
+      "villageCode": "27971",
+      "gisCode": "0808903027427971"
+    },
+    {
+      "label": "Matwan",
+      "tehsilCode": "090",
+      "villageCode": "28178",
+      "gisCode": "0809000401828178"
+    },
+    {
+      "label": "Bhola",
+      "tehsilCode": "090",
+      "villageCode": "28180",
+      "gisCode": "0809000401828180"
+    },
+    {
+      "label": "Khan Piara",
+      "tehsilCode": "091",
+      "villageCode": "28326",
+      "gisCode": "0809103329228326"
+    },
+    {
+      "label": "Mundi Karal",
+      "tehsilCode": "091",
+      "villageCode": "28327",
+      "gisCode": "0809103329228327"
+    },
+    {
+      "label": "Chhotepur",
+      "tehsilCode": "092",
+      "villageCode": "28041",
+      "gisCode": "0809201411328041"
+    },
+    {
+      "label": "Devi Daspur",
+      "tehsilCode": "092",
+      "villageCode": "28046",
+      "gisCode": "0809201411428046"
+    },
+    {
+      "label": "Bijliwal",
+      "tehsilCode": "096",
+      "villageCode": "28768",
+      "gisCode": "0809600502828768"
+    },
+    {
+      "label": "Kane Gill",
+      "tehsilCode": "096",
+      "villageCode": "28771",
+      "gisCode": "0809600502828771"
+    },
+    {
+      "label": "Dhadyala Nazara",
+      "tehsilCode": "097",
+      "villageCode": "28663",
+      "gisCode": "0809701512728663"
+    },
+    {
+      "label": "Machhike",
+      "tehsilCode": "097",
+      "villageCode": "28647",
+      "gisCode": "0809701512828647"
+    },
+    {
+      "label": "Nasarke",
+      "tehsilCode": "098",
+      "villageCode": "28802",
+      "gisCode": "0809804036428802"
+    },
+    {
+      "label": "Harpura",
+      "tehsilCode": "099",
+      "villageCode": "28633",
+      "gisCode": "0809901311228633"
+    },
+    {
+      "label": "Gilawali",
+      "tehsilCode": "100",
+      "villageCode": "28902",
+      "gisCode": "0810002724528902"
+    },
+    {
+      "label": "Umarpur Kalan",
+      "tehsilCode": "102",
+      "villageCode": "27942",
+      "gisCode": "0810200704927942"
+    }
+  ]
+}
