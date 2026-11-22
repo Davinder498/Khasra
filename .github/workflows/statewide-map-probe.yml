@@ -1,0 +1,50 @@
+name: One-time Punjab statewide on-demand map smoke
+on:
+  push:
+    branches:
+      - probe/statewide-live-map-smoke
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check actual hosted unverified maps in three other Punjab districts
+        shell: bash
+        run: |
+          node --input-type=module <<'EOF'
+          const cases=[
+            ['Amritsar','5b349b24-e40c-46eb-8e19-533a505e3d31'],
+            ['Hoshiarpur','9d359205-3866-4b64-ac84-1696dc02025b'],
+            ['Patiala','4358fa2b-a396-4786-8a6d-ee2c3741fa8b'],
+            ['Bathinda','840c97de-60c8-4d22-b6ac-9ad45b739804'],
+            ['Fazilka','efafce07-e79f-44c3-84cb-6436fddc08b3'],
+          ];
+          let mapCandidates=0;
+          for(const [name,id] of cases){
+            const url='https://khasra.netlify.app/api/villages/map?village='+id;
+            try{
+              const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(30000)});
+              const body=await r.json();
+              console.log('PROBE',JSON.stringify({district:name,status:r.status,available:body.available,
+                id:body.village?.id,mapStatus:body.village?.mapStatus,
+                bounds:body.bounds,notice:body.notice?.slice(0,95),error:body.error}));
+              if(r.status!==200)throw new Error(name+' API HTTP '+r.status);
+              if(body.village?.id!==id)throw new Error(name+' incorrect village identity');
+              if(body.available){
+                mapCandidates++;
+                if(body.verifiedAt!==null || body.village.mapStatus==='raster_verified')
+                  throw new Error('Live preview was misrepresented as independently verified');
+                if(!body.tilePath||!Array.isArray(body.bounds))throw new Error('Missing live tile path');
+              }
+            }catch(e){console.error('PROBE_FAILURE',name,String(e));process.exitCode=1;}
+            await new Promise(resolve=>setTimeout(resolve,1700));
+          }
+          console.log('STATEWIDE_PROBE_SUMMARY',JSON.stringify({checked:cases.length,mapCandidates}));
+          if(!mapCandidates)process.exitCode=1;
+          EOF
