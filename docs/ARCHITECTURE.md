@@ -1,3 +1,25 @@
+# Punjab-wide on-demand live map previews (2026-11-22)
+
+Khasra does not need to prevalidate all 13,092 Punjab BhuNaksha village entries
+before they can be **tried** by a farmer. When a selected UUID is not already
+published/verified, `GET /api/villages/map` fetches only the directory-listed
+GIS identity, then the source `getVVVVExtentGeoref` geographic bounds and a
+fixed, bounded WMS sample. Identity, plausible Punjab bounds and raster
+drawing pixels are checked; the response offers an **on-demand,
+unverified source preview** or a truthful unavailable result. No DB
+publication flag changes. `village-tiles` accepts only known UUIDs,
+validates live geographical bounds before fixed WMS tiles, and continues
+to prevent unauthorized original Karam overlays. Live parcel adapters use
+the same source-map validation before requesting plot records.
+
+Limits: 12-second source timeouts, 2 MB PNG limit, in-instance 5-minute
+bounded extent/drawing cache (not cross-instance durable), existing
+Netlify per-IP rate limits. This is a useful functional trial rather than
+a proven network capacity solution; source right-to-use and requests per
+user must be reviewed before high-volume rollout. Do not conflate WMS
+pixel checks with manual cadastral verification, source/GPS accuracy,
+or legal ownership.
+
 # District-first Bhunaksha directory browsing (2026-11-22)
 
 `GET /api/villages/browse` without a district returns all source districts. With `district=08`, it immediately returns district villages (first page of 50), full result count and tehsil choices; `tehsil=089` optionally narrows results, and `page=0..100` fetches subsequent pages. The backend reads the restricted `public.village_directory` projection, sorted deterministically by source name and UUID, and keeps all distinct Bhunaksha GIS-path entries even where village codes repeat. No Supabase schema changes or extra Bhunaksha requests. The Android picker defaults to district browsing and offers a horizontal optional tehsil filter. This is a directory display change, not a claim that all village maps are rendered or identities reconciled against a different dataset.

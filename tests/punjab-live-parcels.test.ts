@@ -137,11 +137,11 @@ describe('Live-first Kisaan Punjab parcel adapter',()=>{
     path.includes('parcel-detail')?await parcelDetail(request(path)):await parcelAt(request(path));
   expect(result.status).toBe(400);
  });
- it('never accepts an unpublished village to retrieve live parcels',async()=>{
-  calls.mockImplementationOnce(async()=>json(null));
+ it('never accepts an unknown village absent from the imported public directory',async()=>{
+  calls.mockImplementationOnce(async()=>json(null)).mockImplementationOnce(async()=>json(null));
   const result=await parcelDetail(request('/api/punjab/parcel-detail'+prefix+'&plotId='+plotId+'&khasra=10%2F%2F21'));
   expect(result.status).toBe(404);
-  expect(calls).toHaveBeenCalledTimes(1);
+  expect(calls).toHaveBeenCalledTimes(2);
  });
  it('returns a controlled retry error if the live source fails',async()=>{
   calls.mockImplementationOnce(async()=>json(row)).mockResolvedValueOnce(new Response('secret failure',{status:503}));

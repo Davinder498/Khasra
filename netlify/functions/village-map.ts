@@ -1,6 +1,6 @@
 import type { Config } from '@netlify/functions';
 import { fail, query, villageId } from '../lib/http';
-import { getVillage, getDirectoryVillage, presentMap, unverifiedDirectoryMap } from '../lib/registry';
+import { getVillage, getDirectoryVillage, onDemandVillageMap, presentMap } from '../lib/registry';
 
 export default async function handler(request: Request) {
   if (request.method !== 'GET') return fail(405, 'Only GET is supported.');
@@ -9,10 +9,14 @@ export default async function handler(request: Request) {
   catch { return fail(400, 'A valid village UUID is required.'); }
   try {
     const row = await getVillage(id);
-    if(row)return Response.json(presentMap(row),{headers:{'Cache-Control':'no-store'}});
+    if(row){
+      const verified=presentMap(row);
+      if(verified.available)return Response.json(verified,{headers:{'Cache-Control':'no-store'}});
+    }
     const directoryRow=await getDirectoryVillage(id);
-    return directoryRow
-      ? Response.json(unverifiedDirectoryMap(directoryRow),{headers:{'Cache-Control':'no-store'}})
+    if(directoryRow)return Response.json(await onDemandVillageMap(directoryRow),{headers:{'Cache-Control':'no-store'}});
+    return row
+      ? Response.json(presentMap(row),{headers:{'Cache-Control':'no-store'}})
       : fail(404,'Village not found.');
   } catch { return fail(503, 'Village metadata is temporarily unavailable. Please retry.'); }
 }

@@ -1,3 +1,22 @@
+# On-demand Punjab-wide live map previews — approved 2026-11-22
+
+The user wants live Bhunaksha map and available parcel data for **any of the
+13,092 imported Punjab village paths**, not only the 22 previously reviewed
+maps. On selecting a village, Kisaan's server will fetch the *current*
+BhuNaksha EPSG:4326 geographic extent and a fixed whole-village WMS raster
+sample, validate the returned GIS identity, bounds, PNG format and plausible
+cadastral pixels, and, when usable, offer the map as an explicitly **unverified
+live preview**. It does not create a `raster_verified` DB record, claim that
+all villages have maps, promise source uptime, or change original source
+village names/codes. Khasra and owner details remain live source reads.
+
+Use only already imported village UUIDs, fixed government host/layer, short
+request timeouts and server-side throttling/caching; missing map response
+is separate from network failure. Existing verified maps retain their
+current experience; the private parcel backup stays inaccessible. Source
+verification/operational load testing is still required for a full-scale
+commercial launch.
+
 # Bhunaksha district-first village browser — approved 2026-11-22
 
 User-selected flow: **District → list all Bhunaksha village entries for that district → optional Tehsil filter → village**.
