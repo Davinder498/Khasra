@@ -35,3 +35,13 @@ The existing live map endpoints and Android UI are **not modified** by the pilot
 ## Follow-on plan
 
 If this 20-source trial is healthy, expand in small sequential batches with explicit source rate limits, persistent checks, independent image review, and daily stopping rules. Do not turn on a high-speed statewide crawl merely because initial samples work.
+
+## Observed pilot outcome — 2026-11-22
+
+GitHub Actions run [45067777381](https://github.com/Davinder498/Khasra/actions/runs/45067777381) completed successfully. Unit tests: 10 passed. All 20 of 20 live source extent checks returned finite, identity-matching lon/lat bounds; all 20 complete-village PNGs and center XYZ PNGs passed raster decoding/pixel tests. No 403/429 or early stop occurred.
+
+The actual 20 full images were downloaded from the private GitHub Actions artifact `gurdaspur-live-map-pilot-evidence` and examined in four five-map contact sheets. Each displayed recognizable source cadastral lines and khasra-style numeric labels. **This is evidence of raster display, not legal/survey-grade map alignment, official ownership accuracy, or general Karam labels.** Verification hashes, observed time, and geographic bounds are recorded in the dedicated Khasra DB.
+
+Controlled source-identity-checked UPDATE `scripts/operations/enable-reviewed-gurdaspur-19.sql` was executed against project `vyszgrzpkdjrdmhizqyr`; returned `planned=19, eligible=19, enabled=19`. Pre-existing Nanoharni verification was preserved, and Gurdaspur now has 20 published raster-verified source map paths; Punjab total 22. Separate directory trigger shows all 19 as `raster_verified`. No parcel importer, backup policy, village names, GIS codes or Android UI changed.
+
+**Still required:** Verify actual public Netlify map/XYZ tile responses for representative new villages and check Android interactions on a physical phone. For larger rollouts, maintain bounded rate and human/robust image checks, preserving failures without claiming map absence.
