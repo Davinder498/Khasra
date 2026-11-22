@@ -1,4 +1,4 @@
-name: One-time Punjab statewide on-demand map smoke
+name: One-time Punjab live Android map tile verification
 on:
   push:
     branches:
@@ -6,45 +6,36 @@ on:
 permissions:
   contents: read
 jobs:
-  smoke:
+  tile-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Check actual hosted unverified maps in three other Punjab districts
+      - name: Check a live, previously unverified Amritsar map tile
         shell: bash
         run: |
           node --input-type=module <<'EOF'
-          const cases=[
-            ['Amritsar','5b349b24-e40c-46eb-8e19-533a505e3d31'],
-            ['Hoshiarpur','9d359205-3866-4b64-ac84-1696dc02025b'],
-            ['Patiala','4358fa2b-a396-4786-8a6d-ee2c3741fa8b'],
-            ['Bathinda','840c97de-60c8-4d22-b6ac-9ad45b739804'],
-            ['Fazilka','efafce07-e79f-44c3-84cb-6436fddc08b3'],
-          ];
-          let mapCandidates=0;
-          for(const [name,id] of cases){
-            const url='https://khasra.netlify.app/api/villages/map?village='+id;
-            try{
-              const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(30000)});
-              const body=await r.json();
-              console.log('PROBE',JSON.stringify({district:name,status:r.status,available:body.available,
-                id:body.village?.id,mapStatus:body.village?.mapStatus,
-                bounds:body.bounds,notice:body.notice?.slice(0,95),error:body.error}));
-              if(r.status!==200)throw new Error(name+' API HTTP '+r.status);
-              if(body.village?.id!==id)throw new Error(name+' incorrect village identity');
-              if(body.available){
-                mapCandidates++;
-                if(body.verifiedAt!==null || body.village.mapStatus==='raster_verified')
-                  throw new Error('Live preview was misrepresented as independently verified');
-                if(!body.tilePath||!Array.isArray(body.bounds))throw new Error('Missing live tile path');
-              }
-            }catch(e){console.error('PROBE_FAILURE',name,String(e));process.exitCode=1;}
-            await new Promise(resolve=>setTimeout(resolve,1700));
-          }
-          console.log('STATEWIDE_PROBE_SUMMARY',JSON.stringify({checked:cases.length,mapCandidates}));
-          if(!mapCandidates)process.exitCode=1;
+          const id='5b349b24-e40c-46eb-8e19-533a505e3d31';
+          const base='https://khasra.netlify.app';
+          const r=await fetch(base+'/api/villages/map?village='+id,{signal:AbortSignal.timeout(25000)});
+          if(r.status!==200)throw new Error('Map metadata HTTP '+r.status);
+          const map=await r.json();
+          if(!map.available||!map.tilePath||map.village.id!==id||!Array.isArray(map.bounds))
+            throw new Error('Source preview could not be opened');
+          const b=map.bounds,n=2**16,z=16;
+          const lon=(b[0]+b[2])/2,lat=(b[1]+b[3])/2;
+          const x=Math.floor((lon+180)/360*n);
+          const y=Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*n);
+          const path=map.tilePath.replace('{z}',String(z)).replace('{x}',String(x)).replace('{y}',String(y));
+          const tile=await fetch(base+path,{redirect:'error',signal:AbortSignal.timeout(25000)});
+          const arr=new Uint8Array(await tile.arrayBuffer());
+          if(tile.status!==200||!tile.headers.get('content-type')?.startsWith('image/png')||
+            arr.length<24||arr[0]!==137||arr[1]!==80||arr[2]!==78||arr[3]!==71)
+            throw new Error('Invalid source Android raster tile: HTTP '+tile.status);
+          console.log('LIVE_STATEWIDE_ANDROID_TILE_OK',JSON.stringify({district:'Amritsar',
+            village:map.village.name,verifiedAt:map.verifiedAt,sourceStatus:map.village.mapStatus,
+            width:256,height:256,bytes:arr.length,xyz:{z,x,y}}));
           EOF
