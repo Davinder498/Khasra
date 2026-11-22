@@ -103,3 +103,10 @@ The Punjab state government's published copyright page describes permission bein
 3. Add a permission-scoped ownership-details fallback with visible checked-at dates.
 4. Prove a durable, independent copy of original Karam labels or transparently mark the measurement overlay unavailable during an outage.
 5. Extend to all verified villages with scale-aware limits and district-level audit before auto-enabling production fallback.
+
+## Backup import resumed concurrently with Android UI (2026-11-21)
+
+The owner clarified that imported records are primarily an **emergency backup** for a live BhuNaksha-based Android app. The original Karam image from Punjab's WMS may be displayed live and must not be conflated with independently saved per-edge numeric dimensions. No numeric measurement source has been invented.
+
+The importer resumed **Gurdaspur only**, beginning fresh **Rasulpur** (`ਰਸੂਲਪੁਰ`, GIS `0808700200428280`, village UUID `dbbf9b64-d0d9-4680-9b27-c253d5edcd3c`), adjacent to the previously completed Chuharpur reference. The source provided 798 source feature IDs. The first ten fetched source details were inspected: ten valid geometries and source area fields, ten nonempty ownership source strings, zero source errors, and no record mismatches. The control was then resumed with `pilot_max_details=798`, `max_requests_per_run=10`, `auto_advance=false`, and the existing one-minute Cron was guarded to this exact Rasulpur UUID and active Gurdaspur district only. The worker will stop for a separate core-data review when all source features are processed. Existing Chuharpur review history is preserved; no next district automatically activates. This does NOT claim Rasulpur fully complete or Karam numeric annotations imported.
+
