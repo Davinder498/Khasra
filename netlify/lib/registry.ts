@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Bounds, MapStatus, Village, VillageMap } from '../../shared/villages';
+import { hasOnDemandRaster, onDemandBounds } from './punjab-on-demand';
 
 export interface VillageRow {
   id: string; name_raw: string; village_code: string; gis_code: string;
@@ -12,7 +13,7 @@ export interface VillageRow {
 const columns = 'id,name_raw,village_code,gis_code,district_code,district_name_raw,tehsil_code,tehsil_name_raw,kanungo_code,kanungo_name_raw,patwar_code,patwar_name_raw,map_status,geographic_bounds,verified_at,attribution,use_notice,village_aliases(name_raw,language,alias_type,provenance)';
 export const directoryColumns = 'id,name_raw,village_code,district_code,district_name_raw,tehsil_code,tehsil_name_raw,kanungo_code,kanungo_name_raw,patwar_code,patwar_name_raw,map_status';
 export interface DirectoryVillageRow {
-  id: string; name_raw: string; village_code: string;
+  id: string; name_raw: string; village_code: string; gis_code: string;
   district_code: string; district_name_raw: string; tehsil_code: string; tehsil_name_raw: string;
   kanungo_code: string; kanungo_name_raw: string; patwar_code: string; patwar_name_raw: string;
   map_status: MapStatus;
@@ -125,9 +126,24 @@ export async function listDistrictVillages(district: string, tehsil: string | nu
 
 export async function getDirectoryVillage(id: string): Promise<DirectoryVillageRow | null> {
   const { data,error }=await client().from('village_directory')
-    .select(directoryColumns).eq('id',id).maybeSingle();
+    .select(directoryColumns+',gis_code').eq('id',id).maybeSingle();
   if(error)throw new Error('Village directory is temporarily unavailable.');
   return data as unknown as DirectoryVillageRow | null;
+}
+
+// A source-backed preview is deliberately NOT a raster_verified map. It only
+// proves Bhunaksha currently supplies plausible geographic bounds and a
+// drawing-like cadastral image for the selected, directory-listed GIS identity.
+export async function onDemandVillageMap(row: DirectoryVillageRow): Promise<VillageMap> {
+  const unavailable=unverifiedDirectoryMap(row);
+  const bounds=await onDemandBounds(row.gis_code);
+  if(!bounds)return unavailable;
+  if(!await hasOnDemandRaster(row.gis_code,bounds))return unavailable;
+  return {
+    ...unavailable,available:true,bounds,
+    tilePath:`/api/punjab/village-tiles?village=${row.id}&z={z}&x={x}&y={y}`,
+    notice:'Live Punjab BhuNaksha map, displayed on request. This village has not been independently map-verified by Kisaan. Boundaries, area and ownership are provisional; check Punjab land records.',
+  };
 }
 
 export async function getVillage(id: string): Promise<VillageRow | null> {

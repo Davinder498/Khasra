@@ -1,13 +1,18 @@
-import { getVillage, presentMap } from './registry';
+import { getVillage, getDirectoryVillage, onDemandVillageMap, presentMap } from './registry';
 import { PunjabSourceError } from './punjab-parcels';
 
 export async function allowedVillage(id: string) {
-  const row = await getVillage(id);
-  if (!row) throw new PunjabSourceError('not_found','Village not found.');
-  const map = presentMap(row);
-  if (!map.available || !map.bounds || !/^\d{15,17}$/.test(row.gis_code))
-    throw new PunjabSourceError('invalid','This village map has not been verified yet.');
-  return {row,map};
+  const row=await getVillage(id);
+  if(row){
+    const map=presentMap(row);
+    if(map.available&&map.bounds&&/^\d{15,17}$/.test(row.gis_code))return {row,map};
+  }
+  const directoryRow=await getDirectoryVillage(id);
+  if(!directoryRow)throw new PunjabSourceError('not_found','Village not found.');
+  const preview=await onDemandVillageMap(directoryRow);
+  if(!preview.available||!preview.bounds)
+    throw new PunjabSourceError('invalid','Punjab BhuNaksha has not supplied a usable live map for this village.');
+  return {row:directoryRow,map:preview};
 }
 export function liveError(error:unknown) {
   if(error instanceof PunjabSourceError) return Response.json({error:error.message},{
