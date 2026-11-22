@@ -10,7 +10,7 @@ beforeAll(async()=>{
     '20261017192948_village_registry.sql',
   ]) await db.exec(await readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/seed.sql',import.meta.url),'utf8'));
-  await db.exec(await readFile(new URL('../supabase/migrations/20261122031600_public_village_directory_search.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/20261122035657_public_village_directory_search.sql',import.meta.url),'utf8'));
 },30000);
 afterAll(async()=>{await db?.close()});
 beforeEach(async()=>{await db.exec('begin')});
