@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar,
+  ActivityIndicator, BackHandler, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar,
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -215,6 +215,14 @@ export default function App() {
     if(!selected){setScreen('villages');return;}
     setRendered(false);setScreen('map');
   }
+  useEffect(()=>{
+    if(Platform.OS!=='android')return;
+    const listener=BackHandler.addEventListener('hardwareBackPress',()=>{
+      if(screen==='home')return false;
+      back();return true;
+    });
+    return()=>listener.remove();
+  },[screen,selected]);
 
   const heading=screen==='home'?'Kisaan':screen==='villages'?'Select location':
     screen==='map'?selected?.name??'Village map':
@@ -222,7 +230,7 @@ export default function App() {
   const mapSub=selected?`${selected.tehsil.name} · ${selected.district.name}`:'Punjab land information';
 
   return <SafeAreaView style={styles.screen}>
-    <StatusBar style={screen==='home'?'light':'dark'}/>
+    <StatusBar style={screen==='home'?'light':'dark'} backgroundColor={screen==='home'?GREEN:PAPER} translucent={false}/>
     {screen!=='home'&&<View style={styles.pageHeader}>
       <Pressable accessibilityRole="button" accessibilityLabel="Go back" style={styles.back} onPress={back}>
         <Text style={styles.backSymbol}>‹</Text></Pressable>
