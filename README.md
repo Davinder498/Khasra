@@ -1,3 +1,13 @@
+# Kisaan — Android-first Punjab cadastral information
+
+**Current approved direction (2026-11-21):** Build the **Android app first** from **live Punjab BhuNaksha** map and parcel services. iOS follows only after Android is tested. Our imported parcel database is a separate **emergency backup** when Punjab's website stops serving data, not the primary source for normal farmer searches.
+
+The work on this branch adds Android home, village selector, cadastral map with original Karam overlay where verified, live map-tap parcel lookup, exact khasra search, parcel details and raw available ownership/share/khewat information. It also adds bounded Netlify adapters calling the live government REST service; clients never call the government domain directly. Owner-name search across plots remains a clearly labelled unimplemented screen: no verified live owner search index has been found.
+
+**Status:** code is on PR #17, not production-released; the actual Android device still needs integration and gesture testing. Public saved-map fallback is off pending permissions. The Khasra Supabase importer is running a guarded Gurdaspur-only Rasulpur batch, up to ten source details per scheduled run, then stops for a source-data review. Do not infer that all 13,092 resolved village codes have verified live maps. See [Android delivery note](docs/research/ANDROID-LIVE-PARCEL-PHASE-1.md).
+
+---
+
 # Khasra — village maps and M2B registry
 
 The preserved M0 web viewer uses React/OpenLayers and a controlled Netlify WMS function. The separate Expo/MapLibre native app now supports the approved M2B Supabase village registry, Punjabi/romanized search, district/tehsil browse and selection of verified live village maps. There is no application authentication, parcel selection, ownership or GPS feature.
