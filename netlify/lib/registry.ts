@@ -61,7 +61,7 @@ export function presentVillage(row: VillageRow): Village {
 
 export function presentMap(row: VillageRow): VillageMap {
   const bounds = row.geographic_bounds;
-  const available = row.map_status === 'raster_verified' && Array.isArray(bounds) && bounds.length === 4 &&
+  const available = row.map_status === 'raster_verified' && /^\d{15,17}$/.test(row.gis_code) && Array.isArray(bounds) && bounds.length === 4 &&
     bounds.every(Number.isFinite) && bounds[0] >= -180 && bounds[2] <= 180 &&
     bounds[1] > -85.05112878 && bounds[3] < 85.05112878 && bounds[0] < bounds[2] && bounds[1] < bounds[3];
   return {

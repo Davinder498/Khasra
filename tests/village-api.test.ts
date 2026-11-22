@@ -212,13 +212,17 @@ describe('selected-village tile security and upstream failures', () => {
       expect((await tiles(request(`/api/punjab/village-tiles?${prefix}z=16&x=1&y=1`))).status).toBe(400); expect(fetcher).not.toHaveBeenCalled();
     });
   it('rejects unknown UUID without reaching Punjab', async () => {
-    fetcher.mockResolvedValueOnce(dbResponse(null)); expect((await tiles(request(validTile))).status).toBe(404); expect(fetcher).toHaveBeenCalledTimes(1);
+    fetcher.mockResolvedValueOnce(dbResponse(null));
+    expect((await tiles(request(validTile))).status).toBe(404);
+    expect(fetcher).toHaveBeenCalledTimes(2); // verified registry and safe public directory
   });
   it.each([
     {...row,map_status:'extent_verified'}, {...row,map_status:'unavailable'}, {...row,geographic_bounds:null},
     {...row,geographic_bounds:[75,32,74,33]}, {...row,gis_code:'bad'},
   ])('rejects unverified/invalid village map records', async candidate => {
-    fetcher.mockResolvedValueOnce(dbResponse(candidate)); expect((await tiles(request(validTile))).status).toBe(409); expect(fetcher).toHaveBeenCalledTimes(1);
+    fetcher.mockResolvedValueOnce(dbResponse(candidate));
+    expect((await tiles(request(validTile))).status).toBe(409);
+    expect(fetcher).toHaveBeenCalledTimes(2); // no directory fallback in this fixture
   });
   it('returns source LENGTH_KRM as a separately selected raster tile without accepting layer IDs from clients', async () => {
     const response = await tiles(request(validTile + '&overlay=length-krm'));
