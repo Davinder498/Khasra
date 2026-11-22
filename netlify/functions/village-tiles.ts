@@ -34,7 +34,9 @@ export default async function handler(request: Request) {
       originalVerified=true;
     }else{
       const directoryRow=await getDirectoryVillage(id);
-      if(!directoryRow)return fail(404,'Village not found.');
+      if(!directoryRow)return row
+        ? fail(409,'Map not yet verified for this village.')
+        : fail(404,'Village not found.');
       gisCode=directoryRow.gis_code;
       const fresh=await onDemandBounds(gisCode);
       if(!fresh)return fail(409,'BhuNaksha has not provided geographic map boundaries for this village.');
