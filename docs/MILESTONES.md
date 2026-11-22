@@ -1,3 +1,13 @@
+# Android-first source integration milestone (2026-11-21)
+
+Approved goal: build **Android before iOS**, with live BhuNaksha as the regular map, khasra and owner-information source; retain imports only for emergency source outages.
+
+**Implemented on PR #17 (not merged):** green Kisaan Android home, location selector, live cadastral map with optional original Karam image, map-tap parcel lookup, exact khasra search, validated source plot details/ownership tabs and WMS plot selection. Live REST adapters are fixed-origin, published-village restricted and rate-limited. Owner search across the full source is unverified, so the app shows a transparent placeholder. Existing database saved-map fallback is still closed to public use pending source rights and manual outage testing.
+
+**Concurrent backup importer:** continued in Gurdaspur from the finished Chuharpur review into Rasulpur `0808700200428280`, source inventory 798 features. First 10 geometry/area/owner requests succeeded with zero errors; the scheduled worker was then explicitly enabled to process the remainder at a 10-request-per-invocation cap and stops automatically for review on source incompleteness. No next-village or next-district auto-advance is enabled. Do not claim numeric Karam source acquisition is complete.
+
+Remaining acceptance: Expo Android JS bundling, on-device integration, live government API status checks, material Android navigation audit, legally approved source data display/republication as applicable, genuine owner-search solution and robust district-wide map verification. **iOS remains deferred.**
+
 # Milestones
 
 Work one milestone at a time. The entries below describe sequence and intent, not approval to implement future milestones.
