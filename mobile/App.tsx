@@ -8,7 +8,7 @@ import { Camera, Map, type CameraRef, type LngLatBounds, type StyleSpecification
 import type { Village, VillageMap } from '../shared/villages';
 import { apiBase, readApi } from './api';
 import { VillagePicker } from './VillagePicker';
-import { findSavedParcelAt, type SavedMapFeature } from './saved-map';
+import { findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
 
 type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner';
 type ParcelTab = 'details' | 'owners' | 'more';
@@ -236,7 +236,7 @@ export default function App() {
   const mapSub=selected?`${selected.tehsil.name} · ${selected.district.name}`:'Punjab land information';
 
   return <SafeAreaView style={styles.screen}>
-    <StatusBar style="dark"/>
+    <StatusBar style={screen==='home'?'light':'dark'}/>
     {screen!=='home'&&<View style={styles.pageHeader}>
       <Pressable accessibilityRole="button" accessibilityLabel="Go back" style={styles.back} onPress={back}>
         <Text style={styles.backSymbol}>‹</Text></Pressable>

@@ -43,7 +43,7 @@ export function findSavedParcelAt(
       return feature.properties;
     if (geometry.type === 'MultiPolygon' &&
       Array.isArray(geometry.coordinates) &&
-      geometry.coordinates.some(polygon => insidePolygon(lon, lat, polygon)))
+      geometry.coordinates.some((polygon: number[][][]) => insidePolygon(lon, lat, polygon)))
       return feature.properties;
   }
   return null;
