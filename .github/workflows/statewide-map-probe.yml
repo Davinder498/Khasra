@@ -1,12 +1,11 @@
-name: One-time Punjab live Android map tile verification
+name: One-time Uggi-1 and Uggi-2 source diagnostics
 on:
   push:
-    branches:
-      - probe/statewide-live-map-smoke
+    branches: [probe/statewide-live-map-smoke]
 permissions:
   contents: read
 jobs:
-  tile-smoke:
+  compare-source:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -14,28 +13,59 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Check a live, previously unverified Amritsar map tile
-        shell: bash
+      - name: Read hosted map status and source map extents for Uggi 1 and 2
         run: |
           node --input-type=module <<'EOF'
-          const id='5b349b24-e40c-46eb-8e19-533a505e3d31';
-          const base='https://khasra.netlify.app';
-          const r=await fetch(base+'/api/villages/map?village='+id,{signal:AbortSignal.timeout(25000)});
-          if(r.status!==200)throw new Error('Map metadata HTTP '+r.status);
-          const map=await r.json();
-          if(!map.available||!map.tilePath||map.village.id!==id||!Array.isArray(map.bounds))
-            throw new Error('Source preview could not be opened');
-          const b=map.bounds,n=2**16,z=16;
-          const lon=(b[0]+b[2])/2,lat=(b[1]+b[3])/2;
-          const x=Math.floor((lon+180)/360*n);
-          const y=Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*n);
-          const path=map.tilePath.replace('{z}',String(z)).replace('{x}',String(x)).replace('{y}',String(y));
-          const tile=await fetch(base+path,{redirect:'error',signal:AbortSignal.timeout(25000)});
-          const arr=new Uint8Array(await tile.arrayBuffer());
-          if(tile.status!==200||!tile.headers.get('content-type')?.startsWith('image/png')||
-            arr.length<24||arr[0]!==137||arr[1]!==80||arr[2]!==78||arr[3]!==71)
-            throw new Error('Invalid source Android raster tile: HTTP '+tile.status);
-          console.log('LIVE_STATEWIDE_ANDROID_TILE_OK',JSON.stringify({district:'Amritsar',
-            village:map.village.name,verifiedAt:map.verifiedAt,sourceStatus:map.village.mapStatus,
-            width:256,height:256,bytes:arr.length,xyz:{z,x,y}}));
+          const base='https://gisbhunaksha.punjab.gov.in';
+          const cases=[
+            {name:'Uggi-1',gisCode:'0100702120429880'},
+            {name:'Uggi-2',gisCode:'0100702120329880'},
+          ];
+          for(const item of cases){
+            const metadataUrl='https://khasra.netlify.app/api/villages?q='+encodeURIComponent(item.name);
+            const directory=await fetch(metadataUrl,{signal:AbortSignal.timeout(15000),redirect:'error'});
+            const records=await directory.json();
+            const matched=records.villages?.find(v=>v.name.endsWith(item.name==='Uggi-1'?'1':'2')&&v.code==='29880'&&v.tehsil?.code==='007');
+            if(matched){
+              const hosted=await fetch('https://khasra.netlify.app/api/villages/map?village='+matched.id,{
+                signal:AbortSignal.timeout(25000),redirect:'error'});
+              const response=await hosted.json();
+              console.log('APP_MAP',JSON.stringify({name:item.name,id:matched.id,
+                status:hosted.status,available:response.available,
+                bounds:response.bounds,notice:response.notice,error:response.error}));
+            }else{
+              console.log('APP_MAP',JSON.stringify({name:item.name,searchStatus:directory.status,
+                villageFound:false,resultCount:records.villages?.length}));
+            }
+            const response=await fetch(base+'/rest/MapInfo/getVVVVExtentGeoref',{
+              method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),
+              headers:{'content-type':'application/x-www-form-urlencoded'},
+              body:new URLSearchParams({state:'03',giscode:item.gisCode,srs:'4326'})
+            });
+            let data;
+            try{data=await response.json()}catch(e){data={parseError:String(e)}}
+            const extent={xmin:data?.xmin,ymin:data?.ymin,xmax:data?.xmax,ymax:data?.ymax};
+            const good= data?.gisCode===item.gisCode &&
+              Object.values(extent).every(v=>typeof v==='number'&&Number.isFinite(v)) &&
+              extent.xmin<extent.xmax&&extent.ymin<extent.ymax;
+            console.log('BHUNAKSHA_EXTENT',JSON.stringify({name:item.name,sourceHttp:response.status,
+              returnedCode:data?.gisCode,codeMatches:data?.gisCode===item.gisCode,
+              validGeographicExtent:good,extent}));
+            if(good){
+              const params=new URLSearchParams({
+                SERVICE:'WMS',VERSION:'1.1.1',REQUEST:'GetMap',FORMAT:'image/png',
+                TRANSPARENT:'true',LAYERS:'VILLAGE_MAP',STYLES:'VILLAGE_MAP',
+                state:'03',gis_code:item.gisCode,SRS:'EPSG:4326',
+                BBOX:[extent.xmin,extent.ymin,extent.xmax,extent.ymax].join(','),
+                WIDTH:'384',HEIGHT:'384',
+              });
+              const tile=await fetch(base+'/WMS?'+params,{
+                redirect:'error',signal:AbortSignal.timeout(25000)});
+              const bytes=new Uint8Array(await tile.arrayBuffer());
+              console.log('BHUNAKSHA_WMS',JSON.stringify({name:item.name,http:tile.status,
+                contentType:tile.headers.get('content-type'),bytes:bytes.length,
+                png:bytes.length>24&&bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71}));
+            }
+            await new Promise(ok=>setTimeout(ok,2000));
+          }
           EOF
