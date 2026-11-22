@@ -4,17 +4,40 @@ The **first platform is Android**. This app's native MapLibre viewer consumes re
 
 **Not finished:** live search of all land by owner name; verified statewide map coverage; original Karam numeric per-edge measurements; actual signed Android release; on-device tap/search/outage tests. Owner search is labelled as in development. No iOS build in this phase.
 
-## Android emulator
+## Android testing — cloud API by default
+
+When the Android development app starts on a real phone, it uses the deployed
+`https://khasra.netlify.app` API, rather than the emulator-only `10.0.2.2`
+address. **This requires the deployed Netlify API to be healthy.**
+The Expo/Metro development server is still needed to deliver development JavaScript.
+
+For optional local API testing, start Netlify Dev on the computer and set
+`EXPO_PUBLIC_KISAAN_DEV_API_BASE_URL=http://<computer-private-LAN-IP>:8888`
+in the **mobile** Expo shell before restarting Expo. The phone must reach the
+computer over the same private Wi-Fi network. Local overrides remain
+development-only and accept a restricted private IPv4 URL.
+
+Check the cloud API on the computer first with:
+`curl.exe -i "https://khasra.netlify.app/api/villages?q=Nanoharni"`.
+A 503 means the cloud API is failing independently of the Android app.
+Check the Khasra site's Netlify Functions runtime configuration
+(`SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the Functions scope),
+production context, latest deployment, and function logs. Do not embed
+Supabase server keys in Android or commit them.
+
+## Android emulator (optional local API)
 
 1. Install dependencies in the repo root: `pnpm install`; create the root `.env` using the dedicated Khasra Supabase publishable key (server only).
-2. Start Netlify dev backend from the root: `pnpm dev` (port 8888). In the Android emulator, Kisaan uses `http://10.0.2.2:8888`.
+2. Start Netlify dev backend from the root: `pnpm dev` (port 8888). Set `EXPO_PUBLIC_KISAAN_DEV_API_BASE_URL=http://10.0.2.2:8888` before starting Expo to use the emulator's local API; otherwise the app uses the deployed cloud API.
 3. In another terminal: `cd mobile`, `pnpm install`, `pnpm android`. Expo Go is not supported by this native MapLibre dependency.
 4. Browse the verified sample village **Nanoharni**, tap a parcel, open details, view available source ownership and try Khasra search. Turn on "Show Karam labels" to display the original source image. Watch the API functions' logs for upstream failures.
 5. Check Home, Android hardware Back, district browse, map pinch/pan/fit, invalid khasra, blanks in ownership, Karam toggle and unavailable live source.
 
 ## Physical Android phone on the same Wi-Fi
 
-For a local backend on your Windows PC, open its firewall to the development port and in the **mobile** shell set `EXPO_PUBLIC_KISAAN_DEV_API_BASE_URL=http://192.168.X.Y:8888` (replace with the PC's private LAN IP), then start the development build. This override is development-only; release builds always use the fixed `https://khasra.netlify.app` URL. The mobile app does not receive Supabase keys, and the local API should never be exposed on the public internet.
+If you want to use the deployed cloud backend, no local Netlify server is needed. Once its API passes the cloud test above, simply start Expo and use the installed development build.
+
+For an **optional** local backend on your Windows PC, open its firewall to the development port and in the **mobile** shell set `EXPO_PUBLIC_KISAAN_DEV_API_BASE_URL=http://192.168.X.Y:8888` (replace with the PC's private LAN IP), then start the development build. This override is development-only; release builds always use the fixed `https://khasra.netlify.app` URL. The mobile app does not receive Supabase keys, and the local API should never be exposed on the public internet.
 
 Run `pnpm exec tsc --noEmit` and `pnpm exec expo export --platform android --output-dir .expo-export-check` from `mobile/` before making any release claim. User-visible map source and original area units must remain conservative.
 
