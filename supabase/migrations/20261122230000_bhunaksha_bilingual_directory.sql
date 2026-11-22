@@ -162,7 +162,43 @@ begin
       if mark is not null then
         result:=result||mark;
         word_start:=false;
-      elsif ch in ('਼','੍','ੱ') then
+      elsif ch='ੱ' then
+        -- Gurmukhi addak doubles the next consonant: ਉੱਗੀ -> uggi.
+        mark:=case following
+          when 'ਕ' then 'k'
+          when 'ਖ' then 'kh'
+          when 'ਗ' then 'g'
+          when 'ਘ' then 'gh'
+          when 'ਚ' then 'ch'
+          when 'ਛ' then 'chh'
+          when 'ਜ' then 'j'
+          when 'ਝ' then 'jh'
+          when 'ਟ' then 't'
+          when 'ਠ' then 'th'
+          when 'ਡ' then 'd'
+          when 'ਢ' then 'dh'
+          when 'ਤ' then 't'
+          when 'ਥ' then 'th'
+          when 'ਦ' then 'd'
+          when 'ਧ' then 'dh'
+          when 'ਨ' then 'n'
+          when 'ਪ' then 'p'
+          when 'ਫ' then 'f'
+          when 'ਬ' then 'b'
+          when 'ਭ' then 'bh'
+          when 'ਮ' then 'm'
+          when 'ਯ' then 'y'
+          when 'ਰ' then 'r'
+          when 'ਲ' then 'l'
+          when 'ਵ' then 'v'
+          when 'ਸ' then 's'
+          when 'ਸ਼' then 'sh'
+          when 'ਹ' then 'h'
+          when 'ੜ' then 'r'
+          when 'ਣ' then 'n'
+          else null end;
+        if mark is not null then result:=result||mark; end if;
+      elsif ch in ('਼','੍') then
         null; -- diacritics already handled with the preceding syllable
       elsif ch~'^[[:space:]]$' then
         result:=result||' ';
