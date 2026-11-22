@@ -236,7 +236,7 @@ export default function App() {
   const mapSub=selected?`${selected.tehsil.name} · ${selected.district.name}`:'Punjab land information';
 
   return <SafeAreaView style={styles.screen}>
-    <StatusBar style={screen==='home'?'light':'dark'} backgroundColor={screen==='home'?GREEN:PAPER} translucent={false}/>
+    <StatusBar style="dark"/>
     {screen!=='home'&&<View style={styles.pageHeader}>
       <Pressable accessibilityRole="button" accessibilityLabel="Go back" style={styles.back} onPress={back}>
         <Text style={styles.backSymbol}>‹</Text></Pressable>
