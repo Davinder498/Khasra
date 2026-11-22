@@ -1,0 +1,52 @@
+name: One-time hosted bilingual village directory check
+on:
+  push:
+    branches:
+      - probe/bilingual-hosted-smoke
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify hosted Punjabi and approximate English village names
+        shell: bash
+        run: |
+          node --input-type=module <<'EOF'
+          const base='https://khasra.netlify.app/api/villages?q=';
+          const cases=[
+            ['Chuharpur','28279','ਚੁਹਡ਼ਪੁਰ'],
+            ['Dhilwan','949176','ਢਿਲਵਾਂ'],
+            ['Kalanaur North','27986','ਕਲਾਨੋਰ ਨਾਰਥ'],
+            ['Jagatpur Kalan','28283','ਜਗਤਪੁਰ ਕਲਾਂ'],
+            ['Uggi-1','29880','ਉੱਗੀ-1'],
+            ['Uggi-2','29880','ਉੱਗੀ-2']
+          ];
+          async function check(q,code,name){
+            const response=await fetch(base+encodeURIComponent(q),{
+              redirect:'error',signal:AbortSignal.timeout(15000),
+              headers:{'cache-control':'no-cache'}});
+            if(!response.ok)throw new Error(q+' status '+response.status);
+            const body=await response.json();
+            const match=(body.villages??[]).find(v=>v.code===code&&v.name===name);
+            if(!match)throw new Error(q+' missing cleaned village; returns '+JSON.stringify(body.villages?.slice(0,4)));
+            if(!match.aliases?.some(a=>a.language==='pa-Latn'))throw new Error(q+' missing roman spelling');
+            if(!match.district?.name||!match.tehsil?.name)throw new Error(q+' missing district/tehsil');
+            console.log('BILINGUAL_SEARCH_PASS '+JSON.stringify({query:q,name:match.name,english:match.aliases[0].name,
+              district:match.district.name,tehsil:match.tehsil.name,code:match.code}));
+          }
+          for(const [q,code,name] of cases){
+            let error;
+            for(let retry=0;retry<5;retry++){
+              try{await check(q,code,name);error=null;break}
+              catch(e){error=e;if(retry<4)await new Promise(ok=>setTimeout(ok,9000));}
+            }
+            if(error)throw error;
+          }
+          console.log('BILINGUAL_HOSTED_RESULT',cases.length,'PASS');
+          EOF
