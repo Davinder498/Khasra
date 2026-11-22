@@ -309,7 +309,7 @@ export default function App() {
           {showingSaved?<Text style={styles.backupNotice}>Saved map · Original Karam labels unavailable. Source checks:
             {dateOnly(savedMap?.metadata.oldestSourceCheck)}–{dateOnly(savedMap?.metadata.latestSourceCheck)}. May be outdated.</Text>:
             lookupStatus==='loading'?<View style={styles.inlineLoading}><ActivityIndicator color={GREEN}/><Text style={styles.muted}>Finding parcel in BhuNaksha…</Text></View>:
-            parcel?.villageId===selected?.id?<View>
+            parcel&&parcel.villageId===selected?.id?<View>
               <Text style={styles.selectionTitle}>Khasra {parcel.khasra}</Text>
               <Text style={styles.muted}>Area from BhuNaksha: {parcel.areaRaw??'Not available'} (source units not confirmed)</Text>
               <Pressable style={styles.mainButton} onPress={()=>{setParcelTab('details');setScreen('parcel');}}>
