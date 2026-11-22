@@ -23,12 +23,13 @@ function dbResponse(data: unknown, status = 200) { return new Response(JSON.stri
 beforeEach(() => {
   vi.stubEnv('SUPABASE_URL','https://vyszgrzpkdjrdmhizqyr.supabase.co');
   vi.stubEnv('SUPABASE_PUBLISHABLE_KEY','sb_publishable_test');
-  fetcher = vi.fn().mockImplementation(async (input: string | URL) => {
+  fetcher = vi.fn().mockImplementation(async (input: string | URL, init?: RequestInit) => {
     const url = new URL(input);
     if (url.pathname.endsWith('/rpc/search_villages')) return dbResponse([row]);
     if (url.pathname.endsWith('/rpc/search_village_directory')) return dbResponse([{...row,map_status:'raster_verified'}]);
     if (url.pathname.endsWith('/rpc/browse_village_directory')) {
-      return dbResponse(url.searchParams.get('p_district')==='08'
+      const args=JSON.parse(String(init?.body??'{}'));
+      return dbResponse(args.p_district==='08'
         ? [{code:'089',name:'ਕਲਾਨੌਰ'}]
         : [{code:'08',name:'ਗੁਰਦਾਸਪੁਰ'}]);
     }
