@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Khasra",
+    "name": "Kisaan",
     "slug": "khasra",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -13,19 +13,18 @@
     "android": {
       "package": "com.khasra.mobile",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#075A37",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
-    },
-    "plugins": ["@maplibre/maplibre-react-native"],
-    "web": {
-      "favicon": "./assets/favicon.png"
+      "predictiveBackGestureEnabled": true
     },
     "plugins": [
       "@maplibre/maplibre-react-native"
-    ]
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
   }
 }
