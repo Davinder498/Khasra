@@ -1,3 +1,8 @@
+# Bhunaksha district-first village browser — approved 2026-11-22
+
+User-selected flow: **District → list all Bhunaksha village entries for that district → optional Tehsil filter → village**.
+Use the existing Bhunaksha directory unchanged; do not substitute LGD, Census or a separate official revenue master, or collapse North/South source entries. Browsing must be paginated so it does not truncate districts with hundreds of villages. Farmers can still use statewide village-name search. The app defaults to district selection and hides Kanungo/Patwar complexity in the farmer-facing list while keeping these source fields and each original GIS identity in the database. Unverified cadastral maps remain labelled unavailable; do not enable them merely because the village appears in search.
+
 # Statewide imported-village search — approved 2026-11-21
 
 Khasra should search across the imported Punjab village directory rather than the six published map pilots. Search results are administrative records, **not** verified live cadastral coverage. The public directory is a minimal read-only projection, synchronized from private village data and deliberately excludes imported parcel ownership, raw source evidence and map bounds. The original `published` gate still guards live-map tiles, plot details and the public backup route; the backup remains disabled. Searching a nonverified village must show an honest unavailable-map state rather than invent an extent or draw a wrong map. Only independently verified, separately published village maps can render; expanding live map verification is a separate follow-up stage.

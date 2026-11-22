@@ -41,4 +41,7 @@ export interface BrowseResults {
   villages: Village[];
   coverage: string;
   limit: number;
+  page: number;
+  total: number;
+  hasMore: boolean;
 }

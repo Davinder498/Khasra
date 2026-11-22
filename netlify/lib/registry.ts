@@ -105,6 +105,24 @@ export async function browseVillages(district: string | null) {
   return data as { code: string; name: string }[];
 }
 
+
+// The browse screen lists original Bhunaksha fifth-level entries, filtered by
+// their source district and optionally tehsil. Keep source identity unmodified.
+export const VILLAGE_BROWSE_PAGE_SIZE = 50;
+export async function listDistrictVillages(district: string, tehsil: string | null, page: number) {
+  let request=client().from('village_directory')
+    .select(directoryColumns,{count:'exact'})
+    .eq('district_code',district);
+  if(tehsil) request=request.eq('tehsil_code',tehsil);
+  const start=page*VILLAGE_BROWSE_PAGE_SIZE;
+  const {data,error,count}=await request
+    .order('name_normalized',{ascending:true})
+    .order('id',{ascending:true})
+    .range(start,start+VILLAGE_BROWSE_PAGE_SIZE-1);
+  if(error || count===null) throw new Error('Village directory is temporarily unavailable.');
+  return {villages:(data as DirectoryVillageRow[]).map(presentDirectoryVillage),total:count};
+}
+
 export async function getDirectoryVillage(id: string): Promise<DirectoryVillageRow | null> {
   const { data,error }=await client().from('village_directory')
     .select(directoryColumns).eq('id',id).maybeSingle();
