@@ -45,7 +45,7 @@ describe('registry API through pinned Supabase SDK', () => {
       expect(body.villages[0]).toMatchObject({ id, name: 'ਨਾਨੋਹਾਰਨੀ', aliases: [{ name: 'Nanoharni' }], district: {code:'08'}, tehsil:{code:'089'} });
       expect(body.limit).toBe(20);
       expect(fetcher.mock.calls.some(([url])=>String(url).includes('search_village_directory'))).toBe(true);
-      expect(body.coverage).toContain('not a statewide');
+      expect(body.coverage).toContain('imported Punjab village directory');
       const [url, init] = fetcher.mock.calls[0];
       expect(new URL(url).hostname).toBe('vyszgrzpkdjrdmhizqyr.supabase.co');
       expect(JSON.parse(init.body)).toEqual({p_query:q,p_district:null,p_tehsil:null,p_limit:20});
@@ -60,7 +60,7 @@ describe('registry API through pinned Supabase SDK', () => {
   });
 
   it('returns explicit empty results and a safe retryable database failure', async () => {
-    fetcher.mockResolvedValueOnce(dbResponse([]));
+    fetcher.mockResolvedValueOnce(dbResponse([])).mockResolvedValueOnce(dbResponse([]));
     expect((await (await search(request('/api/villages?q=zz'))).json()).villages).toEqual([]);
     fetcher.mockResolvedValueOnce(dbResponse({message:'internal connection details'},500));
     const response = await search(request('/api/villages?q=zz'));
