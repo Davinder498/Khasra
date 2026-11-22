@@ -1,3 +1,17 @@
+# Live-first Android API architecture (approved 2026-11-21)
+
+The native Android app is the current delivery priority. Normal operation uses the **public Punjab BhuNaksha live service** through constrained Kisaan Netlify routes. The separately imported Supabase parcel/owner tables are the **backup**, not the regular live parcel read path.
+
+- `GET /api/punjab/village-tiles`: selected village UUID resolves to a published/verified GIS code; WMS 1.1.1 EPSG:4326 tiles render the cadastral map.
+- `GET /api/punjab/parcel-at`: a bounded geographic map tap is converted to sampled source UTM Zone 43N XY, sent as `getPlotAtXY`, then resolved through `getPlotInfo`. No source URL or arbitrary GIS code is accepted from Android.
+- `GET /api/punjab/parcel-search`: matches exact source khasra labels through `getMapPlots`. Multiple feature IDs are retained as separate matches, including duplicate labels.
+- `GET /api/punjab/parcel-detail`: uses the exact village, source plot ID and khasra label to request `getPlotInfo`; validates all three before returning typed fields, filtered owner blocks and raw source area strings. Raw HTML, WKT and unrelated source properties are not exposed in responses.
+- `GET /api/punjab/parcel-highlight`: restricted original WMS `PLOT_LIST` overlay for the selected plot and map tile, without caller-supplied layer or host configuration.
+
+These endpoints rate-limit callers, verify published village map bounds, allow only the fixed government origin and use source timeouts and validation. They do not grant client access to raw private Supabase parcels or save public parcel data. The current Android screens are Home, Village, Map, Khasra Search, Parcel Details, and a truthful Owner Search placeholder. Current verified village selection remains small; completing statewide eligibility requires source geographic rendering validation.
+
+The existing emergency database GeoJSON function is **not** part of normal reads and remains closed to public use pending source republication terms. No iOS-specific work is in this phase.
+
 # Architecture context
 
 ## Preserved web implementation (Milestone 0)
