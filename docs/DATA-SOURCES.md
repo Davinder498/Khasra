@@ -1,3 +1,9 @@
+# Live parcel API implementation — 2026-11-21
+
+Live Punjab BhuNaksha endpoints integrated behind Kisaan's Netlify adapter: `getMapPlots`, `getPlotAtXY`, `getPlotInfo`, restricted `PLOT_LIST` WMS. Their public sources use fixed `https://gisbhunaksha.punjab.gov.in`, village GIS codes from Kisaan's published registry, source plot IDs and exact source khasra strings; no arbitrary HTTP URL is supplied by a client. The adapters return guarded parcel details and parse plain-text `Owner Name`, `Owner Share`, `Khewat No`, `Land Type`, `Field Area` blocks without interpreting ownership-share scope. The direct source contract was previously observed on real Punjab samples (M1.2); current API unit tests use mocks. **Android real-device integration is not yet verified.**
+
+`LENGTH_KRM` remains an original WMS image. No source numeric per-edge dimensions are fabricated; map area source units are not independently confirmed. Punjab service and record availability can change, so show clear availability/freshness notices. Live owner-name cross-parcel search remains unverified and must not be represented as available.
+
 # Punjab data sources
 
 ## Confirmed services
