@@ -80,7 +80,7 @@ export function VillagePicker({ onSelect, onClose }: { onSelect: (v: Village) =>
       {onClose&&<Pressable accessibilityRole="button" accessibilityLabel="Close village picker"
         style={styles.close} onPress={onClose}><Text>Close</Text></Pressable>}
     </View>
-    {mode==='search'?<TextInput accessibilityLabel="Search Bhunaksha village by Punjabi name, reviewed English alias or code"
+    {mode==='search'?<TextInput accessibilityLabel="Search Bhunaksha village by Punjabi name, English spelling or code"
       style={styles.input} value={text} onChangeText={setText} maxLength={80} autoCorrect={false}
       placeholder="ਪਿੰਡ ਦਾ ਨਾਮ / village name or code" placeholderTextColor="#687369"/>:
       <View style={styles.breadcrumb}>
@@ -124,7 +124,10 @@ export function VillagePicker({ onSelect, onClose }: { onSelect: (v: Village) =>
         accessibilityLabel={`${village.name}, ${village.tehsil.name}, ${village.district.name}, ${village.code}`}
         style={styles.row} onPress={()=>onSelect(village)}>
         <Text style={styles.name}>{village.name.trim()}</Text>
-        {village.aliases.length>0&&<Text style={styles.alias}>{village.aliases.map(a=>a.name).join(' · ')} · search alias</Text>}
+        {village.aliases.length>0&&<Text style={styles.alias}>
+          {village.aliases.find(a=>a.type==='human_reviewed')?.name??village.aliases[0].name}
+          {' · '}{village.aliases.some(a=>a.type==='human_reviewed')?'English search spelling':'Approx. English spelling'}
+        </Text>}
         <Text style={styles.context}>{village.tehsil.name} · {village.district.name} · {village.code}</Text>
         {village.mapStatus!=='raster_verified'&&<Text style={styles.unavailable}>Map not yet verified</Text>}
       </Pressable>)}

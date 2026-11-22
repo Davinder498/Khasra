@@ -1,3 +1,21 @@
+# Source-safe Punjabi/English village names — approved 2026-11-22
+
+The user approved preserving original Bhunaksha village identities while
+displaying cleaner Punjabi names and offering automatically generated English
+search spellings for all imported records. The directory strips decorative
+leading/trailing dots/hyphens/spaces and a trailing literal `imported`
+marker for display. Original source strings and GIS IDs remain intact.
+Numbered sections (1, 2, etc.) and possible year suffixes (20-21) stay
+visible; they may distinguish separate map sections or source metadata.
+
+Generated Latin transliterations are approximate search aids, not official
+English names. A phonetic search key tolerates optional written "a" vowels.
+Human-reviewed English aliases take precedence over automatic spelling in the
+village picker. District and tehsil are retained to distinguish similar names.
+The importer's existing synchronized directory automatically generates fields
+for future villages. Live source map access and private emergency backup do
+not change.
+
 # On-demand Punjab-wide live map previews — approved 2026-11-22
 
 The user wants live Bhunaksha map and available parcel data for **any of the

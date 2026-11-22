@@ -1,4 +1,12 @@
 // Client-independent contracts. Only Kisaan API routes belong in app requests.
+// Display-only cleanup. Original source names and numbered cadastral sections
+// remain intact in Supabase and in Bhunaksha.
+export function cleanBhunakshaName(raw: string): string {
+  return raw.normalize('NFC').replace(/imported[\s.\-]*$/i, '')
+    .replace(/[.]{2,}/g, ' ')
+    .replace(/^[\s.\-]+|[\s.\-]+$/g, '')
+    .replace(/\s+/g, ' ').trim() || raw.trim();
+}
 export type Bounds = [number, number, number, number];
 export type MapStatus = 'unverified' | 'extent_verified' | 'raster_verified' | 'unavailable';
 export interface VillageAlias {
