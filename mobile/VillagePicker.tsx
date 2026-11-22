@@ -129,7 +129,6 @@ export function VillagePicker({ onSelect, onClose }: { onSelect: (v: Village) =>
           {' · '}{village.aliases.some(a=>a.type==='human_reviewed')?'English search spelling':'Approx. English spelling'}
         </Text>}
         <Text style={styles.context}>{village.tehsil.name} · {village.district.name} · {village.code}</Text>
-        {village.mapStatus!=='raster_verified'&&<Text style={styles.unavailable}>Map not yet verified</Text>}
       </Pressable>)}
       {status==='ready'&&mode==='browse'&&district&&total>0&&<View style={styles.pagination}>
         <Pressable accessibilityRole="button" accessibilityState={{disabled:page===0}}
@@ -164,7 +163,7 @@ const styles=StyleSheet.create({
   message:{color:'#526353',paddingVertical:12,lineHeight:20},retry:{paddingVertical:12},
   row:{paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#d6ded2',gap:4},
   name:{color:'#153d2c',fontSize:18,fontWeight:'600'},alias:{fontSize:12,color:'#435a47'},
-  context:{color:'#687369',fontSize:12,lineHeight:18},unavailable:{fontSize:12,color:'#8a5b26'},
+  context:{color:'#687369',fontSize:12,lineHeight:18},
   pagination:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8,paddingVertical:18},
   pageButton:{padding:10},disabled:{color:'#a7b1a7'},
 });

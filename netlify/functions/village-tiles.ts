@@ -35,7 +35,7 @@ export default async function handler(request: Request) {
     }else{
       const directoryRow=await getDirectoryVillage(id);
       if(!directoryRow)return row
-        ? fail(409,'Map not yet verified for this village.')
+        ? fail(409,'Live map unavailable for this village.')
         : fail(404,'Village not found.');
       gisCode=directoryRow.gis_code;
       const fresh=await onDemandBounds(gisCode);
@@ -47,7 +47,7 @@ export default async function handler(request: Request) {
   // Original Karam imagery still requires the separate, previously approved
   // village/source-layer verification. No other village may request it.
   if(lengthOverlay&&(!originalVerified||gisCode!=='0808904533628011'))
-    return fail(409,'Original measurement overlay not yet verified for this village.');
+    return fail(409,'Original Karam markings are not available for this village.');
   const bounds=tileBounds(z,x,y);
   if(bounds[2]<=area[0]||bounds[0]>=area[2]||bounds[3]<=area[1]||bounds[1]>=area[3])
     return fail(404,'Tile is outside the selected village.');

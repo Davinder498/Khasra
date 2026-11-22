@@ -35,11 +35,11 @@ const LEAF = '#DCECDD';
 const PAPER = '#F8F9F5';
 
 async function readSavedMap(map: VillageMap, signal: AbortSignal): Promise<SavedVillageMap> {
-  if (!map.backupMapPath) throw new Error('No approved saved map is available.');
+  if (!map.backupMapPath) throw new Error('No saved map is available.');
   const data = await readApi<SavedVillageMap>(map.backupMapPath, signal);
   if (data?.type !== 'FeatureCollection' || !Array.isArray(data.features) ||
     !data.features.length || data.features.length > 2000 ||
-    data.metadata?.villageId !== map.village.id) throw new Error('The saved map could not be verified.');
+    data.metadata?.villageId !== map.village.id) throw new Error('The saved map data is incomplete or mismatched.');
   return data;
 }
 function centerTile(map: VillageMap) {
@@ -301,8 +301,8 @@ export default function App() {
           <View style={styles.mapOverlay}><ActivityIndicator size="large" color={GREEN}/>
             <Text style={styles.overlayText}>Loading {mapMode==='saved'?'saved':'live BhuNaksha'} cadastral map…</Text></View>}
         {mapStatus==='unavailable'&&<View style={styles.mapOverlay}>
-          <Text style={styles.overlayText}>Map not yet verified for this village.</Text>
-          <Text style={styles.muted}>Select Nanoharni or another verified village.</Text>
+          <Text style={styles.overlayText}>Live map unavailable</Text>
+          <Text style={styles.muted}>Punjab BhuNaksha did not provide a usable cadastral map for this village. The village remains in the directory.</Text>
           <Pressable style={styles.mainButton} onPress={()=>setScreen('villages')}><Text style={styles.mainButtonText}>Choose village</Text></Pressable>
         </View>}
         {mapStatus==='error'&&<View style={styles.mapOverlay}>
@@ -408,7 +408,7 @@ export default function App() {
         }}><Text style={styles.actionEmoji}>📏</Text>
           <View style={{flex:1}}><Text style={styles.actionTitle}>Original Karam annotations</Text>
             <Text style={styles.actionSub}>{current?.measurementTilePath?
-              'View the original BhuNaksha Karam layer on the map':'Karam layer not verified for this village'}</Text></View>
+              'View the original BhuNaksha Karam layer on the map':'Original Karam markings are not available for this village'}</Text></View>
           <Text style={styles.chevron}>›</Text></Pressable>
         <Pressable style={styles.secondaryButton} onPress={goToMap}>
           <Text style={styles.secondaryText}>← Show parcel on cadastral map</Text></Pressable>
@@ -440,7 +440,7 @@ export default function App() {
     {screen==='owner'&&<ScrollView contentContainerStyle={styles.searchPage}>
       <View style={styles.underConstruction}><Text style={styles.bigIcon}>♙</Text>
         <Text style={styles.sectionTitle}>Owner search is next</Text>
-        <Text style={styles.muted}>Punjab BhuNaksha provides owner information for individual parcels, but we have not verified a dependable live search across all parcels by owner's full name and father/grandfather details.</Text>
+        <Text style={styles.muted}>Punjab BhuNaksha provides owner information for individual parcels, but we cannot yet search all parcels reliably by an owner's name and family details.</Text>
         <Text style={styles.smallNotice}>We will not pretend that two people with the same name are the same landowner. Parcel ownership can already be viewed under Parcel Details.</Text>
         <Pressable style={styles.mainButton} onPress={()=>setScreen('villages')}>
           <Text style={styles.mainButtonText}>Explore village map</Text></Pressable>

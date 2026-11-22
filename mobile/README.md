@@ -1,3 +1,9 @@
+# Live BhuNaksha map status guidance (2026-11-22)
+
+Village selection checks the Punjab BhuNaksha live source for the requested village, whether or not it was previously sampled. The public village list never labels maps “verified” or “not verified”; those are internal operational fields. If the source returns no usable map, show “Live map unavailable”; transient errors offer Retry. Finish the full live Android experience before expanding backup imports or launching manual statewide review. Existing source safeguards, historical backups and legal notices are unchanged.
+
+---
+
 # Kisaan Android — live Punjab BhuNaksha farmer journey
 
 The **first platform is Android**. This app's native MapLibre viewer consumes real BhuNaksha map tiles from the controlled Netlify server. The app includes Home → Select Village → Cadastral Map → Tap Parcel → Land Details/Ownership, plus exact Khasra Search. Parcel details are fetched **on demand from Punjab BhuNaksha**, not our backup table, and retain original raw source area/share units when unverified. Original Karam labels are a source-image toggle on separately verified village maps.

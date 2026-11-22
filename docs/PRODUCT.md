@@ -1,3 +1,16 @@
+# Live-only farmer experience; import and deeper verification later (2026-11-22)
+
+Owner decision: first **complete the Android live Punjab BhuNaksha experience for all imported village entries**. Every village can be searched/selected and its live map attempted on demand, with source-identity and safe raster/extent checks behind the server. The app should NOT display “verified”/“not verified” as a village map status, because farmers might infer government certification. The directory shows names, English transliteration, district, tehsil and source village code only; it cannot know live availability in advance. The map screen shows:
+
+- A live map when Bhunaksha supplies usable data (provisional cadastral viewing only).
+- **Live map unavailable** when the source provides no usable map for that village.
+- A clear retryable error when the source is temporarily unreachable.
+- If original Karam overlay imagery is not offered, explain that original Karam markings are unavailable, not “unverified”.
+
+Internal technical map checks, source identity and safeguards remain in place but are not presented as official verification. After the live experience is complete, resume planned backup imports and data-quality reviews separately. Do not introduce new bulk import work in this live-app phase, and do not claim the private backup is available publicly.
+
+---
+
 # Source-safe Punjabi/English village names — approved 2026-11-22
 
 The user approved preserving original Bhunaksha village identities while

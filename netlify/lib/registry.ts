@@ -36,7 +36,7 @@ export function unverifiedDirectoryMap(row: DirectoryVillageRow): VillageMap {
   return {village:presentDirectoryVillage(row),available:false,bounds:null,tilePath:null,
     measurementTilePath:null,backupMapPath:null,minZoom:12,maxZoom:19,
     attribution:'Punjab BhuNaksha directory',verifiedAt:null,
-    notice:'Village found in the imported Punjab directory. Its live cadastral map has not been verified for Kisaan. Confirm records with Punjab Revenue Department.'};
+    notice:'Punjab BhuNaksha did not provide a usable live cadastral map for this village. It remains in the village directory.'};
 }
 
 function client() {
@@ -154,7 +154,7 @@ export async function onDemandVillageMap(row: DirectoryVillageRow): Promise<Vill
   return {
     ...unavailable,available:true,bounds,
     tilePath:`/api/punjab/village-tiles?village=${row.id}&z={z}&x={x}&y={y}`,
-    notice:'Live Punjab BhuNaksha map, displayed on request. This village has not been independently map-verified by Kisaan. Boundaries, area and ownership are provisional; check Punjab land records.',
+    notice:'Live cadastral map supplied by Punjab BhuNaksha. Boundaries, area and ownership information are provisional and must be checked against official revenue records.',
   };
 }
 
