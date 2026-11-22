@@ -8,6 +8,7 @@ import { Camera, Map, type CameraRef, type LngLatBounds, type StyleSpecification
 import type { Village, VillageMap } from '../shared/villages';
 import { apiBase, readApi } from './api';
 import { VillagePicker } from './VillagePicker';
+import { findSavedParcelAt, type SavedMapFeature } from './saved-map';
 
 type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner';
 type ParcelTab = 'details' | 'owners' | 'more';
@@ -25,7 +26,7 @@ type KhasraMatch = { plotId: string; khasra: string };
 type KhasraMatches = { results: KhasraMatch[]; count: number; checkedAt: string };
 type SavedVillageMap = {
   type: 'FeatureCollection';
-  features: { type: 'Feature'; geometry: unknown; properties: { khasra: string | null; mapAreaRaw: string | null } }[];
+  features: SavedMapFeature[];
   metadata: { villageId: string; oldestSourceCheck: string | null; latestSourceCheck: string | null; notice: string };
 };
 const GREEN = '#075A37';
@@ -76,6 +77,7 @@ export default function App() {
   const [showKaram,setShowKaram]=useState(false);
   const [mapMode,setMapMode]=useState<'live'|'saved'>('live');
   const [savedMap,setSavedMap]=useState<SavedVillageMap|null>(null);
+  const [savedSelection,setSavedSelection]=useState<SavedMapFeature['properties']|null>(null);
   const [parcel,setParcel]=useState<LiveParcel|null>(null);
   const [parcelTab,setParcelTab]=useState<ParcelTab>('details');
   const [lookupStatus,setLookupStatus]=useState<'idle'|'loading'|'error'|'no_hit'|'ready'>('idle');
@@ -118,7 +120,7 @@ export default function App() {
   const openVillage=useCallback((village:Village)=>{
     lookupController.current?.abort();
     setSelected(village);setMetadata(null);setParcel(null);setMatches([]);setKhasra('');
-    setShowKaram(false);setSavedMap(null);setMapMode('live');setRendered(false);
+    setShowKaram(false);setSavedMap(null);setSavedSelection(null);setMapMode('live');setRendered(false);
     setMapStatus('loading');setAttempt(x=>x+1);setScreen('map');
   },[]);
 
@@ -128,7 +130,7 @@ export default function App() {
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),30000);
     setMapStatus('loading');setRendered(false);setMapError('');
-    setMetadata(null);setMapMode('live');setSavedMap(null);
+    setMetadata(null);setMapMode('live');setSavedMap(null);setSavedSelection(null);
     (async()=>{
       try {
         const map=await readApi<VillageMap>(`/api/villages/map?village=${selected.id}`,controller.signal);
@@ -164,7 +166,11 @@ export default function App() {
     else if(found.bounds&&screen==='map')camera.current?.fitBounds(found.bounds,{padding:{top:80,right:55,bottom:190,left:55},duration:400});
   }
   async function findAt(lon:number,lat:number) {
-    if(!selected||showingSaved)return;
+    if(!selected)return;
+    if(showingSaved){
+      setSavedSelection(savedMap?findSavedParcelAt(savedMap.features,lon,lat):null);
+      return;
+    }
     lookupController.current?.abort();
     const controller=new AbortController();lookupController.current=controller;
     setLookupError('');setLookupStatus('loading');setParcel(null);
@@ -314,8 +320,14 @@ export default function App() {
           })}><Text style={styles.pillText}>Fit map</Text></Pressable>
         </View>}
         {rendered&&mapStatus==='ready'&&<View style={styles.selectionPanel}>
-          {showingSaved?<Text style={styles.backupNotice}>Saved map · Original Karam labels unavailable. Source checks:
-            {dateOnly(savedMap?.metadata.oldestSourceCheck)}–{dateOnly(savedMap?.metadata.latestSourceCheck)}. May be outdated.</Text>:
+          {showingSaved?<View>
+            <Text style={styles.backupNotice}>Saved map · May be outdated. Original Karam and ownership details are not included.</Text>
+            {savedSelection?<View>
+              <Text style={styles.selectionTitle}>Khasra {savedSelection.khasra||'Not recorded by source'}</Text>
+              <Text style={styles.muted}>Saved map area: {savedSelection.mapAreaRaw??'Not available'} (source units unverified)</Text>
+            </View>:<Text style={styles.muted}>Tap a saved parcel to see its recorded khasra and map area.</Text>}
+            <Text style={styles.backupNotice}>Source checks: {dateOnly(savedMap?.metadata.oldestSourceCheck)}–{dateOnly(savedMap?.metadata.latestSourceCheck)}. Verify official records.</Text>
+          </View>:
             lookupStatus==='loading'?<View style={styles.inlineLoading}><ActivityIndicator color={GREEN}/><Text style={styles.muted}>Finding parcel in BhuNaksha…</Text></View>:
             parcel&&parcel.villageId===selected?.id?<View>
               <Text style={styles.selectionTitle}>Khasra {parcel.khasra}</Text>
