@@ -1,3 +1,25 @@
+# Kisaan Android — live Punjab BhuNaksha farmer journey
+
+The **first platform is Android**. This app's native MapLibre viewer consumes real BhuNaksha map tiles from the controlled Netlify server. The app includes Home → Select Village → Cadastral Map → Tap Parcel → Land Details/Ownership, plus exact Khasra Search. Parcel details are fetched **on demand from Punjab BhuNaksha**, not our backup table, and retain original raw source area/share units when unverified. Original Karam labels are a source-image toggle on separately verified village maps.
+
+**Not finished:** live search of all land by owner name; verified statewide map coverage; original Karam numeric per-edge measurements; actual signed Android release; on-device tap/search/outage tests. Owner search is labelled as in development. No iOS build in this phase.
+
+## Android emulator
+
+1. Install dependencies in the repo root: `pnpm install`; create the root `.env` using the dedicated Khasra Supabase publishable key (server only).
+2. Start Netlify dev backend from the root: `pnpm dev` (port 8888). In the Android emulator, Kisaan uses `http://10.0.2.2:8888`.
+3. In another terminal: `cd mobile`, `pnpm install`, `pnpm android`. Expo Go is not supported by this native MapLibre dependency.
+4. Browse the verified sample village **Nanoharni**, tap a parcel, open details, view available source ownership and try Khasra search. Turn on "Show Karam labels" to display the original source image. Watch the API functions' logs for upstream failures.
+5. Check Home, Android hardware Back, district browse, map pinch/pan/fit, invalid khasra, blanks in ownership, Karam toggle and unavailable live source.
+
+## Physical Android phone on the same Wi-Fi
+
+For a local backend on your Windows PC, open its firewall to the development port and in the **mobile** shell set `EXPO_PUBLIC_KISAAN_DEV_API_BASE_URL=http://192.168.X.Y:8888` (replace with the PC's private LAN IP), then start the development build. This override is development-only; release builds always use the fixed `https://khasra.netlify.app` URL. The mobile app does not receive Supabase keys, and the local API should never be exposed on the public internet.
+
+Run `pnpm exec tsc --noEmit` and `pnpm exec expo export --platform android --output-dir .expo-export-check` from `mobile/` before making any release claim. User-visible map source and original area units must remain conservative.
+
+---
+
 # Khasra Android village search and map prototype
 
 This Expo/React Native project is separate from the preserved Vite web viewer. M2B adds Punjabi/romanized village search, district/tehsil browsing and selected-village MapLibre raster maps through Khasra's registry API and `/api/punjab/village-tiles`. Expo Go does not contain the native MapLibre module.
