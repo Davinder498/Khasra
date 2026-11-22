@@ -14,8 +14,9 @@ export default async function handler(request: Request) {
       if(verified.available)return Response.json(verified,{headers:{'Cache-Control':'no-store'}});
     }
     const directoryRow=await getDirectoryVillage(id);
-    return directoryRow
-      ? Response.json(await onDemandVillageMap(directoryRow),{headers:{'Cache-Control':'no-store'}})
+    if(directoryRow)return Response.json(await onDemandVillageMap(directoryRow),{headers:{'Cache-Control':'no-store'}});
+    return row
+      ? Response.json(presentMap(row),{headers:{'Cache-Control':'no-store'}})
       : fail(404,'Village not found.');
   } catch { return fail(503, 'Village metadata is temporarily unavailable. Please retry.'); }
 }
