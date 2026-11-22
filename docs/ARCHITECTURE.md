@@ -1,3 +1,7 @@
+# Public statewide village directory (2026-11-21)
+
+The separately populated `public.village_directory` is a public, read-only copy of **administrative fields only** from all imported villages, synchronized by an internal trigger. The existing `public.villages` table and its publication-based RLS remain unchanged: clients cannot read unpublished raw records, source evidence, bounds or private parcels. A new invoker `search_village_directory` RPC serves 20 bounded name/GIS-code matches, `browse_village_directory` serves district/tehsil lists, and `GET /api/villages/map` returns `available:false` for imported villages without an approved map. Existing published sample lookups continue to provide the separately reviewed English aliases. Unverified directory entries are NEVER eligible for WMS tiles or live parcel lookup. No new Bhunaksha bulk requests, source publication or backup access are enabled by this change.
+
 # Live-first Android API architecture (approved 2026-11-21)
 
 The native Android app is the current delivery priority. Normal operation uses the **public Punjab BhuNaksha live service** through constrained Kisaan Netlify routes. The separately imported Supabase parcel/owner tables are the **backup**, not the regular live parcel read path.

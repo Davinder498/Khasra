@@ -33,7 +33,7 @@ export interface VillageMap {
   notice: string;
   verifiedAt: string | null;
 }
-export const coverageNotice = 'Small verified sample of Punjab villages. This is not a statewide directory.';
+export const coverageNotice = 'Search the imported Punjab village directory. Live cadastral maps are verified for selected villages only; some source villages may still be missing.';
 export interface VillageResults { villages: Village[]; limit: number; coverage: string }
 export interface BrowseResults {
   level: 'district' | 'tehsil' | 'village';
