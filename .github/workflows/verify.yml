@@ -36,3 +36,5 @@ jobs:
         working-directory: mobile
       - run: pnpm exec tsc --noEmit
         working-directory: mobile
+      - run: pnpm exec expo export --platform android --output-dir .expo-export-check
+        working-directory: mobile
