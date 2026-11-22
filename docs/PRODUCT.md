@@ -37,3 +37,10 @@ The Chuharpur Gurdaspur source-feature import is reconciled: all 177 stored, own
 ## Emergency map backup decision (2026-11-20)
 
 The imported Punjab village and parcel data has a second purpose: Kisaan's emergency backup when live BhuNaksha stops responding. The app should **prefer live BhuNaksha** and then use saved parcel polygons, khasra labels and their observed-at dates if an independently drawable backup is legally and operationally enabled. The first pilot supports a private 688-feature GeoJSON map for Nanoharni. Its user-facing route is disabled until source republication rights and secure Netlify credentials are approved. It does not back up original LENGTH_KRM raster labels or permit public owner-data disclosure. See [district-first core import](research/DISTRICT-FIRST-CORE-IMPORT.md).
+
+## Android-first live source and emergency map behavior (2026-11-21)
+
+- Android uses the Kisaan-controlled live Punjab BhuNaksha map and parcel services first. Only **six** villages are currently published to the app, and only **three** have a verified live map. The private backup directory and parcel collection must not be presented as public live map coverage.
+- If live map rendering fails, an **explicitly approved** saved GeoJSON village map may be shown, with visible source-check dates and a stale-data warning. Tap selection in saved mode uses saved polygon geometry locally and displays **only** recorded khasra label and saved map area. It never shows saved owner names, shares, or original Karam labels.
+- Public emergency map use is disabled until the source-data republication permissions are confirmed and deployment credentials are configured; the interface must not silently claim otherwise. No field boundary, area unit, or ownership share is legally verified by the app.
+- The next Android release gates are broader per-village raster verification, live parcel selection testing on a physical Android device, an approved saved-mode outage simulation, and confirmation of source terms. The iOS build follows Android acceptance, reusing shared APIs.
