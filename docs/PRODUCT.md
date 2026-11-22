@@ -1,3 +1,11 @@
+# Approved Android-first implementation decision — 2026-11-21
+
+**Supersedes the historical "web first" and "ownership outside scope" paragraphs below.** Kisaan will be a native **Android-first** land-information app based on **live Punjab BhuNaksha** data for maps, khasra lookup, original Karam image annotations and available parcel ownership details. Build iOS only after the Android experience is ready. The importer and private Supabase database continue in parallel **only as emergency fallback** and a source-history copy; they must not silently replace live land information while Punjab is available.
+
+Follow the approved green Kisaan mockups: Home, village/location selector, cadastral map, parcel selection, parcel detail tabs, exact khasra search, and eventually owner search/related parcels. The source supports on-demand plot discovery/details but no verified live **owner-name search across plots**, so the owner tab must clearly state that it is in development rather than present fake search results.
+
+Source-original numerical Karam measurements are not available as structured data; show the verified original LENGTH_KRM map layer when it exists. Do not convert digital geometry into original Karam labels or assert survey-grade accuracy. Original area unit contract and owner share scope remain unverified; show original source values as-is with a clear notice. Android build and live on-device evidence are still pending; PR #17 is not merged/released.
+
 # Product context
 
 Kisaan is intended to help Punjab farmers find a village and explore its cadastral map. The primary experience is **village search → full cadastral village map → pan/zoom → parcels and khasra numbers**. The village map is the entry point; later parcel interactions should build on that context.
