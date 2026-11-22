@@ -44,7 +44,7 @@ describe('Bhunaksha name cleanup and English village search',()=>{
       "select v.name_raw,d.name_display,d.english_auto from public.villages v join public.village_directory d on d.id=v.id where v.gis_code='0808904533628011'")).rows[0];
     expect(row).toEqual({name_raw:'ਨਾਨੋਹਾਰਨੀ',name_display:'ਨਾਨੋਹਾਰਨੀ',english_auto:'nanoharni'});
     await db.exec('set local role anon');
-    const {rows}=await db.query("select * from public.search_village_directory('Nanoharni')");
+    const {rows}=await db.query<Record<string,unknown>>("select * from public.search_village_directory('Nanoharni')");
     expect(rows).toHaveLength(1);
     expect(Object.keys(rows[0])).not.toContain('source_evidence');
     expect(Object.keys(rows[0])).not.toContain('geographic_bounds');
@@ -68,7 +68,7 @@ describe('Bhunaksha name cleanup and English village search',()=>{
     const sql="insert into public.villages (district_code,tehsil_code,kanungo_code,patwar_code,village_code,gis_code,district_name_raw,tehsil_name_raw,kanungo_name_raw,patwar_name_raw,name_raw,source_observed_at,source_evidence,attribution,use_notice,published) values ('08','089','045','336','88889','0808904533688889','ਗੁਰਦਾਸਪੁਰ','ਕਲਾਨੌਰ','ਭੰਡਾਲ','ਭੰਡਾਲ','..ਜਗਤਪੁਰ ਕਲਾਂ..',now(),'{\"secret\":\"not public\"}','Punjab BhuNaksha','test',false)";
     await db.exec(sql);
     await db.exec('set local role anon');
-    const {rows}=await db.query("select * from public.search_village_directory('Jagatpur Kalan')");
+    const {rows}=await db.query<Record<string,unknown>>("select * from public.search_village_directory('Jagatpur Kalan')");
     expect(rows).toHaveLength(1);
     expect(Object.keys(rows[0])).not.toContain('source_evidence');
     expect((await db.query("select * from public.villages where name_raw like '%ਜਗਤਪੁਰ%'")).rows).toHaveLength(0);
