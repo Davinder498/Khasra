@@ -89,7 +89,7 @@ describe('Live-first Kisaan Punjab parcel adapter',()=>{
   expect(data.source).toContain('live');
   expect(data.villageId).toBe(id);
   const upstreamCall=calls.mock.calls.find(([url])=>String(url).endsWith('/getMapPlots'));
-  expect(upstreamCall[1].body.toString()).toContain('giscode='+code);
+  expect(upstreamCall![1].body.toString()).toContain('giscode='+code);
  });
  it('returns safe parcel details and all original owner share strings',async()=>{
   const response=await parcelDetail(request('/api/punjab/parcel-detail'+prefix+'&plotId='+plotId+'&khasra=10%2F%2F21'));
@@ -107,7 +107,7 @@ describe('Live-first Kisaan Punjab parcel adapter',()=>{
   const response=await parcelAt(request('/api/punjab/parcel-at'+prefix+'&lon=75.17981447&lat=31.97036220'));
   expect(response.status).toBe(200);
   const hit=calls.mock.calls.find(([url])=>String(url).endsWith('/getPlotAtXY'));
-  const form=new URLSearchParams(String(hit[1].body));
+  const form=new URLSearchParams(String(hit![1].body));
   expect(Number(form.get('x'))).toBeGreaterThan(516900);
   expect(Number(form.get('x'))).toBeLessThan(517100);
   expect(Number(form.get('y'))).toBeGreaterThan(3537000);
@@ -154,7 +154,7 @@ describe('Live-first Kisaan Punjab parcel adapter',()=>{
   const response=await parcelHighlight(request('/api/punjab/parcel-highlight'+q));
   expect(response.status).toBe(200);
   const wmsCall=calls.mock.calls.find(([url])=>new URL(String(url)).pathname==='/WMS');
-  const url=new URL(String(wmsCall[0]));
+  const url=new URL(String(wmsCall![0]));
   expect(url.searchParams.get('LAYERS')).toBe('PLOT_LIST');
   expect(url.searchParams.get('STYLES')).toBe('PLOT_SELECTION');
   expect(url.searchParams.get('plot_id')).toBe(plotId);
