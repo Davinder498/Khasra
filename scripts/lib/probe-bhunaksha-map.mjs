@@ -38,8 +38,12 @@ export function centerTile(bounds,z=16) {
   return {z,x,y,bounds:[x/n*360-180,north(y+1),(x+1)/n*360-180,north(y)]};
 }
 export function inspectPng(bytes,expectedSize) {
-  if(bytes.length<8||!pngSignature.every((byte,i)=>bytes[i]===byte))throw new Error('invalid PNG signature');
-  const png=PNG.sync.read(Buffer.from(bytes));
+  if(bytes.length<24||!pngSignature.every((byte,i)=>bytes[i]===byte))throw new Error('invalid PNG signature');
+  // Check PNG IHDR before decoding, so a tiny compressed image cannot request huge allocations.
+  const hdr=Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  if(hdr.readUInt32BE(16)!==expectedSize||hdr.readUInt32BE(20)!==expectedSize)
+    throw new Error('unexpected PNG size');
+  const png=PNG.sync.read(hdr);
   if(png.width!==expectedSize||png.height!==expectedSize)throw new Error('unexpected PNG size');
   let nontransparent=0,dark=0,nonwhite=0;
   for(let i=0;i<png.data.length;i+=4){
