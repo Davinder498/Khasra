@@ -23,12 +23,24 @@ function dbResponse(data: unknown, status = 200) { return new Response(JSON.stri
 beforeEach(() => {
   vi.stubEnv('SUPABASE_URL','https://vyszgrzpkdjrdmhizqyr.supabase.co');
   vi.stubEnv('SUPABASE_PUBLISHABLE_KEY','sb_publishable_test');
-  fetcher = vi.fn().mockImplementation(async (input: string | URL) => {
+  fetcher = vi.fn().mockImplementation(async (input: string | URL, init?: RequestInit) => {
     const url = new URL(input);
     if (url.pathname.endsWith('/rpc/search_villages')) return dbResponse([row]);
     if (url.pathname.endsWith('/rpc/search_village_directory')) return dbResponse([{...row,map_status:'raster_verified'}]);
-    if (url.pathname.endsWith('/rpc/browse_village_directory')) return dbResponse([{code:'08',name:'ਗੁਰਦਾਸਪੁਰ'}]);
-    if (url.pathname.endsWith('/village_directory')) return dbResponse(null);
+    if (url.pathname.endsWith('/rpc/browse_village_directory')) {
+      const args=JSON.parse(String(init?.body??'{}'));
+      return dbResponse(args.p_district==='08'
+        ? [{code:'089',name:'ਕਲਾਨੌਰ'}]
+        : [{code:'08',name:'ਗੁਰਦਾਸਪੁਰ'}]);
+    }
+    if (url.pathname.endsWith('/village_directory')) {
+      if(url.searchParams.has('district_code')) {
+        return new Response(JSON.stringify([{...row,map_status:'raster_verified'}]),{
+          headers:{'content-type':'application/json','content-range':'0-0/1'},
+        });
+      }
+      return dbResponse(null);
+    }
     if (url.hostname.endsWith('.supabase.co')) return dbResponse(row);
     return new Response(png, { headers: { 'content-type': 'image/png' } });
   });
@@ -68,15 +80,49 @@ describe('registry API through pinned Supabase SDK', () => {
     expect(await response.text()).not.toContain('internal connection details');
   });
 
-  it('browses seeded districts, tehsils and villages with opaque codes', async () => {
-    for (const [suffix,level] of [['','district'],['?district=08','tehsil'],['?district=08&tehsil=089','village']]) {
-      const response = await browse(request(`/api/villages/browse${suffix}`));
-      expect(response.status).toBe(200); expect((await response.json()).level).toBe(level);
-    }
-    expect(JSON.parse(fetcher.mock.calls[2][1].body)).toMatchObject({p_query:null,p_district:'08',p_tehsil:'089',p_limit:20});
+  it('lists district villages immediately, with optional tehsil filter and paged results',async()=>{
+    const districts=await (await browse(request('/api/villages/browse'))).json();
+    expect(districts.level).toBe('district');
+    expect(districts.items).toEqual([{code:'08',name:'ਗੁਰਦਾਸਪੁਰ'}]);
+    const response=await browse(request('/api/villages/browse?district=08'));
+    expect(response.status).toBe(200);
+    const body=await response.json();
+    expect(body).toMatchObject({level:'village',limit:50,page:0,total:1,hasMore:false,
+      villages:[{name:'ਨਾਨੋਹਾਰਨੀ',code:'28011',tehsil:{code:'089'}}]});
+    expect(body.items).toEqual([{code:'089',name:'ਕਲਾਨੌਰ'}]);
+    const url=fetcher.mock.calls.map(([input])=>new URL(input)).find(u=>u.pathname.endsWith('/village_directory'));
+    expect(url?.searchParams.get('district_code')).toBe('eq.08');
+    expect(url?.searchParams.get('limit')).toBe('50');
+    expect(url?.searchParams.get('offset')).toBe('0');
+    const filtered=await browse(request('/api/villages/browse?district=08&tehsil=089&page=1'));
+    expect(filtered.status).toBe(200);
+    const filteredBody=await filtered.json();
+    expect(filteredBody).toMatchObject({level:'village',page:1});
+    const scoped=fetcher.mock.calls.map(([input])=>new URL(input)).filter(u=>u.pathname.endsWith('/village_directory')).at(-1);
+    expect(scoped?.searchParams.get('tehsil_code')).toBe('eq.089');
+    expect(scoped?.searchParams.get('offset')).toBe('50');
+  });
+  it('supports more than 20 Bhunaksha villages in a selected district',async()=>{
+    const rows=Array.from({length:50},(_,i)=>({
+      ...row,id:`00000000-0000-4000-8000-${String(i).padStart(12,'0')}`,
+      name_raw:`Village ${i}`,map_status:'unverified',
+    }));
+    fetcher.mockImplementation(async (input:string|URL)=>{
+      const url=new URL(input);
+      if(url.pathname.endsWith('/rpc/browse_village_directory'))return dbResponse([{code:'089',name:'ਕਲਾਨੌਰ'}]);
+      if(url.pathname.endsWith('/village_directory'))return new Response(JSON.stringify(rows),{
+        headers:{'content-type':'application/json','content-range':'0-49/117'},
+      });
+      return dbResponse([]);
+    });
+    const body=await (await browse(request('/api/villages/browse?district=08'))).json();
+    expect(body.villages).toHaveLength(50);
+    expect(body.total).toBe(117);
+    expect(body.hasMore).toBe(true);
   });
 
-  it.each(['?tehsil=089','?district=8','?district=08&tehsil=89','?district=08&district=01','?state=03'])(
+  it.each(['?tehsil=089','?district=8','?district=08&tehsil=89','?district=08&district=01','?state=03',
+    '?page=1','?district=08&page=-1','?district=08&page=101','?district=08&page=01','?district=08&page=1&page=2'])(
     'rejects invalid browse queries: %s', async suffix => {
       expect((await browse(request(`/api/villages/browse${suffix}`))).status).toBe(400);
       expect(fetcher).not.toHaveBeenCalled();
