@@ -43,3 +43,8 @@ Chuharpur (`0808700200428279`), Gurdaspur, is now **177/177 source-feature geome
 ## Saved-map emergency backup prototype (2026-11-20)
 
 A new private Supabase RPC generates an independently drawable **688-polygon Nanoharni** GeoJSON map from Kisaan's own database, with exact khasra/source IDs and observed-at dates and without ownership disclosure or upstream BhuNaksha requests. Netlify can serve it behind a permission-approval switch and server-only credentials; user-facing release is **disabled until approval**. Both fixed web proof and mobile selected-village app code attempt live WMS first and can render stored shapes in a separately labelled saved mode after failure. Original Karam measurement annotations, live ownership details and full statewide backups are not yet available through this fallback. Do not call this a production-ready public outage recovery until legal/source permission, build tests and device outage drills pass.
+
+## Bounded Gurdaspur backup importer continuity (2026-11-21)
+
+Private Supabase migration `20261122020056` adds independent emergency-backup readiness audit and a one-minute, one-Cron Gurdaspur-only handoff. It may move to the next source-resolved village **only** after all current village source IDs, valid polygons, original source area, and available/empty ownership results reconcile with zero unresolved errors. A running village remains limited to ten detail requests per invocation. This does not activate old nationwide progression or mark a village's original structured Karam measurements as saved. Initial test: Rasulpur 100/798 stored and zero failures; no actual next-village handoff has occurred yet. No iOS work.
+
