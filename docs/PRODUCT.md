@@ -44,3 +44,8 @@ The imported Punjab village and parcel data has a second purpose: Kisaan's emerg
 - If live map rendering fails, an **explicitly approved** saved GeoJSON village map may be shown, with visible source-check dates and a stale-data warning. Tap selection in saved mode uses saved polygon geometry locally and displays **only** recorded khasra label and saved map area. It never shows saved owner names, shares, or original Karam labels.
 - Public emergency map use is disabled until the source-data republication permissions are confirmed and deployment credentials are configured; the interface must not silently claim otherwise. No field boundary, area unit, or ownership share is legally verified by the app.
 - The next Android release gates are broader per-village raster verification, live parcel selection testing on a physical Android device, an approved saved-mode outage simulation, and confirmation of source terms. The iOS build follows Android acceptance, reusing shared APIs.
+
+## Backup continuity boundary (2026-11-21)
+
+The user approved live-first Android and continued **emergency backup** importing in parallel. A district-restricted, inventory-reconciled handoff may progress to the next Gurdaspur village without wrongly waiting for structured Karam numbers that BhuNaksha does not expose. Each checkpoint clearly records **original Karam not independently backed up**, and publication remains off. This is **not** the same as certifying the whole village as survey-accurate or legally current. A source failed/uncertain village must halt rather than silently skip.
+
