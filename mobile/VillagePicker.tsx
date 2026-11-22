@@ -64,7 +64,7 @@ export function VillagePicker({ onSelect, onClose }: { onSelect: (v: Village) =>
       {status === 'loading' && <View style={styles.loading}><ActivityIndicator color="#1e5b43" /><Text style={styles.message}>Loading villages…</Text></View>}
       {status === 'error' && <View><Text accessibilityRole="alert" style={styles.message}>{error}</Text>
         <Pressable accessibilityRole="button" style={styles.retry} onPress={() => setAttempt(v => v + 1)}><Text style={styles.link}>Retry</Text></Pressable></View>}
-      {status === 'ready' && items.length === 0 && villages.length === 0 && <Text style={styles.message}>No villages found in the current verified directory. Try another spelling, source code or district.</Text>}
+      {status === 'ready' && items.length === 0 && villages.length === 0 && <Text style={styles.message}>No matching village found. Try the original Punjabi spelling, village code or district.</Text>}
       {status === 'ready' && items.map(item => <Pressable key={item.code} accessibilityRole="button" style={styles.row}
         onPress={() => district ? setTehsil(item) : setDistrict(item)}><Text style={styles.name}>{item.name}</Text><Text style={styles.context}>{item.code} · {district ? 'Tehsil' : 'District'} →</Text></Pressable>)}
       {status === 'ready' && villages.map(village => <Pressable key={village.id} accessibilityRole="button"
@@ -74,7 +74,7 @@ export function VillagePicker({ onSelect, onClose }: { onSelect: (v: Village) =>
         {village.aliases.length > 0 && <Text style={styles.alias}>{village.aliases.map(a => a.name).join(' · ')} · search alias</Text>}
         <Text style={styles.context}>{village.district.name} ({village.district.code}) · {village.tehsil.name} ({village.tehsil.code})</Text>
         <Text style={styles.context}>{village.kanungo.name} / {village.patwar.name} · {village.code}</Text>
-        {village.mapStatus !== 'raster_verified' && <Text style={styles.unavailable}>Map not yet verified</Text>}
+        {village.mapStatus !== 'raster_verified' && <Text style={styles.unavailable}>Village found · Live map not yet verified</Text>}
       </Pressable>)}
       {villages.length === 20 && <Text style={styles.message}>Showing the first 20 matches. Refine your search.</Text>}
     </ScrollView>

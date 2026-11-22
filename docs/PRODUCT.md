@@ -1,3 +1,7 @@
+# Statewide imported-village search — approved 2026-11-21
+
+Khasra should search across the imported Punjab village directory rather than the six published map pilots. Search results are administrative records, **not** verified live cadastral coverage. The public directory is a minimal read-only projection, synchronized from private village data and deliberately excludes imported parcel ownership, raw source evidence and map bounds. The original `published` gate still guards live-map tiles, plot details and the public backup route; the backup remains disabled. Searching a nonverified village must show an honest unavailable-map state rather than invent an extent or draw a wrong map. Only independently verified, separately published village maps can render; expanding live map verification is a separate follow-up stage.
+
 # Approved Android-first implementation decision — 2026-11-21
 
 **Supersedes the historical "web first" and "ownership outside scope" paragraphs below.** Kisaan will be a native **Android-first** land-information app based on **live Punjab BhuNaksha** data for maps, khasra lookup, original Karam image annotations and available parcel ownership details. Build iOS only after the Android experience is ready. The importer and private Supabase database continue in parallel **only as emergency fallback** and a source-history copy; they must not silently replace live land information while Punjab is available.

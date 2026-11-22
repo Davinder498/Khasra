@@ -10,6 +10,27 @@ export interface VillageRow {
   village_aliases: { name_raw: string; language: string; alias_type: string; provenance: string }[];
 }
 const columns = 'id,name_raw,village_code,gis_code,district_code,district_name_raw,tehsil_code,tehsil_name_raw,kanungo_code,kanungo_name_raw,patwar_code,patwar_name_raw,map_status,geographic_bounds,verified_at,attribution,use_notice,village_aliases(name_raw,language,alias_type,provenance)';
+export const directoryColumns = 'id,name_raw,village_code,district_code,district_name_raw,tehsil_code,tehsil_name_raw,kanungo_code,kanungo_name_raw,patwar_code,patwar_name_raw,map_status';
+export interface DirectoryVillageRow {
+  id: string; name_raw: string; village_code: string;
+  district_code: string; district_name_raw: string; tehsil_code: string; tehsil_name_raw: string;
+  kanungo_code: string; kanungo_name_raw: string; patwar_code: string; patwar_name_raw: string;
+  map_status: MapStatus;
+}
+export function presentDirectoryVillage(row: DirectoryVillageRow): Village {
+  return {id:row.id,name:row.name_raw,code:row.village_code,
+    district:{code:row.district_code,name:row.district_name_raw},
+    tehsil:{code:row.tehsil_code,name:row.tehsil_name_raw},
+    kanungo:{code:row.kanungo_code,name:row.kanungo_name_raw},
+    patwar:{code:row.patwar_code,name:row.patwar_name_raw},
+    aliases:[],mapStatus:row.map_status};
+}
+export function unverifiedDirectoryMap(row: DirectoryVillageRow): VillageMap {
+  return {village:presentDirectoryVillage(row),available:false,bounds:null,tilePath:null,
+    measurementTilePath:null,backupMapPath:null,minZoom:12,maxZoom:19,
+    attribution:'Punjab BhuNaksha directory',verifiedAt:null,
+    notice:'Village found in the imported Punjab directory. Its live cadastral map has not been verified for Kisaan. Confirm records with Punjab Revenue Department.'};
+}
 
 function client() {
   const url = process.env.SUPABASE_URL;
@@ -57,17 +78,38 @@ export function presentMap(row: VillageRow): VillageMap {
 }
 
 export async function searchVillages(q: string | null, district: string | null, tehsil: string | null) {
-  const { data, error } = await client().rpc('search_villages', {
-    p_query: q, p_district: district, p_tehsil: tehsil, p_limit: 20,
-  }).select(columns);
-  if (error) throw new Error('Village registry is temporarily unavailable.');
-  return (data as unknown as VillageRow[]).map(presentVillage);
+  // Published sample lookup retains human-reviewed English aliases.
+  // Directory lookup finds all imported villages without opening the private
+  // upstream/source evidence or unverified map/parcel records to public reads.
+  const db=client();
+  const args={p_query:q,p_district:district,p_tehsil:tehsil,p_limit:20};
+  const [sample,directory]=await Promise.all([
+    db.rpc('search_villages',args).select(columns),
+    db.rpc('search_village_directory',args).select(directoryColumns),
+  ]);
+  if (sample.error || directory.error) throw new Error('Village directory is temporarily unavailable.');
+  const results=new Map<string,Village>();
+  for(const row of sample.data as unknown as VillageRow[]) {
+    const village=presentVillage(row);results.set(village.id,village);
+  }
+  for(const row of directory.data as unknown as DirectoryVillageRow[]) {
+    const village=presentDirectoryVillage(row);
+    if(!results.has(village.id))results.set(village.id,village);
+  }
+  return [...results.values()].slice(0,20);
 }
 
 export async function browseVillages(district: string | null) {
-  const { data, error } = await client().rpc('browse_village_regions', { p_district: district });
-  if (error) throw new Error('Village registry is temporarily unavailable.');
+  const { data, error } = await client().rpc('browse_village_directory', { p_district: district });
+  if (error) throw new Error('Village directory is temporarily unavailable.');
   return data as { code: string; name: string }[];
+}
+
+export async function getDirectoryVillage(id: string): Promise<DirectoryVillageRow | null> {
+  const { data,error }=await client().from('village_directory')
+    .select(directoryColumns).eq('id',id).maybeSingle();
+  if(error)throw new Error('Village directory is temporarily unavailable.');
+  return data as unknown as DirectoryVillageRow | null;
 }
 
 export async function getVillage(id: string): Promise<VillageRow | null> {

@@ -26,7 +26,9 @@ beforeEach(() => {
   fetcher = vi.fn().mockImplementation(async (input: string | URL) => {
     const url = new URL(input);
     if (url.pathname.endsWith('/rpc/search_villages')) return dbResponse([row]);
-    if (url.pathname.endsWith('/rpc/browse_village_regions')) return dbResponse([{code:'08',name:'ਗੁਰਦਾਸਪੁਰ'}]);
+    if (url.pathname.endsWith('/rpc/search_village_directory')) return dbResponse([{...row,map_status:'raster_verified'}]);
+    if (url.pathname.endsWith('/rpc/browse_village_directory')) return dbResponse([{code:'08',name:'ਗੁਰਦਾਸਪੁਰ'}]);
+    if (url.pathname.endsWith('/village_directory')) return dbResponse(null);
     if (url.hostname.endsWith('.supabase.co')) return dbResponse(row);
     return new Response(png, { headers: { 'content-type': 'image/png' } });
   });
@@ -42,6 +44,7 @@ describe('registry API through pinned Supabase SDK', () => {
       const body = await response.json();
       expect(body.villages[0]).toMatchObject({ id, name: 'ਨਾਨੋਹਾਰਨੀ', aliases: [{ name: 'Nanoharni' }], district: {code:'08'}, tehsil:{code:'089'} });
       expect(body.limit).toBe(20);
+      expect(fetcher.mock.calls.some(([url])=>String(url).includes('search_village_directory'))).toBe(true);
       expect(body.coverage).toContain('not a statewide');
       const [url, init] = fetcher.mock.calls[0];
       expect(new URL(url).hostname).toBe('vyszgrzpkdjrdmhizqyr.supabase.co');
@@ -99,8 +102,22 @@ describe('registry API through pinned Supabase SDK', () => {
   });
 
   it('treats unknown/unpublished UUID as not found', async () => {
-    fetcher.mockResolvedValueOnce(dbResponse(null));
+    fetcher.mockResolvedValueOnce(dbResponse(null)).mockResolvedValueOnce(dbResponse(null));
     expect((await metadata(request(`/api/villages/map?village=${id}`))).status).toBe(404);
+  });
+
+  it('returns a clearly unverified map for an imported, unpublished village',async()=>{
+    fetcher.mockResolvedValueOnce(dbResponse(null)).mockResolvedValueOnce(dbResponse({
+      id,name_raw:'ਗੈਰ-ਪ੍ਰਕਾਸ਼ਿਤ',village_code:'441',district_code:'08',district_name_raw:'ਗੁਰਦਾਸਪੁਰ',
+      tehsil_code:'089',tehsil_name_raw:'ਕਲਾਨੌਰ',kanungo_code:'045',kanungo_name_raw:'ਭੰਡਾਲ',
+      patwar_code:'336',patwar_name_raw:'ਭੰਡਾਲ',map_status:'unverified',
+    }));
+    const response=await metadata(request(`/api/villages/map?village=${id}`));
+    expect(response.status).toBe(200);
+    const payload=await response.json();
+    expect(payload).toMatchObject({available:false,tilePath:null,bounds:null,measurementTilePath:null,backupMapPath:null});
+    expect(payload.village.name).toBe('ਗੈਰ-ਪ੍ਰਕਾਸ਼ਿਤ');
+    expect(JSON.stringify(payload)).not.toContain('source_evidence');
   });
 
   it.each(['','?village=0808904533628011','?village=nope',`?village=${id}&village=${id}`,`?village=${id}&gis_code=other`])(
@@ -121,6 +138,14 @@ describe('registry API through pinned Supabase SDK', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
+
+  it('deduplicates already published villages while preserving reviewed aliases',async()=>{
+    const response=await search(request('/api/villages?q=Nanoharni'));
+    expect(response.status).toBe(200);
+    const body=await response.json();
+    expect(body.villages).toHaveLength(1);
+    expect(body.villages[0].aliases[0].name).toBe('Nanoharni');
+  });
 
 describe('selected-village tile security and upstream failures', () => {
   it('looks up the approved GIS code and fixes all WMS options server-side', async () => {
