@@ -10,7 +10,8 @@ beforeAll(async()=>{
   await db.exec(await readFile(new URL('../supabase/migrations/20261017192948_village_registry.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/seed.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/20261122035657_public_village_directory_search.sql',import.meta.url),'utf8'));
-  await db.exec(await readFile(new URL('../supabase/migrations/20261122230000_bhunaksha_bilingual_directory.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/20261122212919_bhunaksha_bilingual_directory.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/20261122214500_bhunaksha_phonetic_search.sql',import.meta.url),'utf8'));
 },30000);
 afterAll(async()=>await db?.close());
 beforeEach(async()=>await db.exec('begin'));
@@ -75,6 +76,18 @@ describe('Bhunaksha name cleanup and English village search',()=>{
     await db.exec('savepoint deny');
     await expect(db.exec("update public.village_directory set name_raw='fake'")).rejects.toThrow();
     await db.exec('rollback to savepoint deny');
+  });
+  it('finds familiar English spellings despite Punjabi vowel and v/w differences',async()=>{
+    await db.exec("insert into public.villages (district_code,tehsil_code,kanungo_code,patwar_code,village_code,gis_code,district_name_raw,tehsil_name_raw,kanungo_name_raw,patwar_name_raw,name_raw,source_observed_at,source_evidence,attribution,use_notice,published) values ('08','089','045','336','88887','0808904533688887','ਗੁਰਦਾਸਪੁਰ','ਕਲਾਨੌਰ','ਭੰਡਾਲ','ਭੰਡਾਲ','..ਕਲਾਨੋਰ ਨਾਰਥ..',now(),'{}','Punjab BhuNaksha','test',false)");
+    await db.exec('set local role anon');
+    const north=(await db.query<{name_display:string;english_auto:string}>(
+      "select name_display,english_auto from public.search_village_directory('Kalanaur North')")).rows;
+    expect(north).toHaveLength(1);
+    expect(north[0].name_display).toBe('ਕਲਾਨੋਰ ਨਾਰਥ');
+    const dhilwan=(await db.query<{name_display:string}>(
+      "select name_display from public.search_village_directory('Dhilwan')")).rows;
+    expect(dhilwan).toHaveLength(1);
+    expect(dhilwan[0].name_display).toBe('ਢਿਲਵਾਂ');
   });
   it('marks English spelling as machine-generated in public API village results',()=>{
     const village=presentDirectoryVillage({
