@@ -1,3 +1,13 @@
+# Faster live map opening (2026-11-22)
+
+The first hosted Sadpur cold test took ~3.19 s for metadata and ~2.73 s for a single WMS tile (remote US-based GitHub runner, not phone timings). The Android app previously downloaded its own center map tile, then mounted MapLibre, which fetched the actual tiles again. Android now mounts MapLibre **immediately after trustworthy metadata** and relies on MapLibre's native rendering/error events; it no longer makes the redundant 256px WMS preflight. The map spinner remains until MapLibre reports fully rendered, and the existing source-error/saved-map fallback logic remains inside native map callbacks.
+
+For on-demand villages, the metadata route reads the existing safe directory row first, avoiding a second Supabase read on the common case. It still looks up the separately published registry for verified/Karam records. The whole-village source raster sample is 256px rather than 384px, retaining exact GIS identity, geographic sanity, PNG parsing, image-pixel checks and the bound 2 MB response size. Only successful **public village map metadata** (no owner or parcel details, no cached source PNG) receives a 30-second Netlify CDN/durable cache TTL; the Android/browser response is no-store. This is a short-lived view of live source location, not a permanent offline map or official certification. Source image tiles remain live and uncached by the Khasra CDN. Caching must be assessed under real use and revoked if source terms prohibit it.
+
+Existing internal map verification and safety checks, GIS identities and private backup/import work are unchanged. Real-phone cold/warm render timings and any permanent spatial/source accuracy claims still require physical tests.
+
+---
+
 # Live map source status separated from internal technical verification (2026-11-22)
 
 The public-facing Android village picker no longer displays the private `mapStatus` stored in API metadata. That field and its matching Supabase value remain for internal source and Karam-overlay safeguards, with unchanged GIS code, RLS, and WMS validation. Directory availability is unknown until the live source is queried. The Android map UI distinguishes usable live imagery, missing/unusable source imagery, and transient source errors; source notices avoid the potentially misleading term "verified". After delivering the live Android features, return to emergency imports and deeper review. Existing import data and safety controls remain intact.

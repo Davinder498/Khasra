@@ -76,8 +76,28 @@ describe('Province-wide live map on demand (not a verified-map publication)',()=
     expect(map.notice).toContain('provisional');
     expect(map.notice.toLowerCase()).not.toContain('verified');
     expect(map.tilePath).toContain('village='+id);
+    expect(response.headers.get('Netlify-CDN-Cache-Control')).toContain('max-age=30');
+    const dbReads=calls.mock.calls.filter(([input])=>String(input).includes('.supabase.co'));
+    expect(dbReads).toHaveLength(1); // No unnecessary published-registry lookup.
+    const wholeSample=calls.mock.calls.map(([input])=>new URL(String(input)))
+      .find(url=>url.pathname==='/WMS');
+    expect(wholeSample?.searchParams.get('WIDTH')).toBe('256');
+    expect(wholeSample?.searchParams.get('HEIGHT')).toBe('256');
     expect(JSON.stringify(map)).not.toContain(gis);
     expect(calls.mock.calls.some(([url])=>String(url).includes('getVVVVExtentGeoref'))).toBe(true);
+  });
+  it('does not CDN-cache unavailable or missing-source map results',async()=>{
+    // Use another source GIS identity: the successful previous test may have
+    // populated the deliberately short-lived in-memory cache for Chuharpur.
+    const missingGis='0201600602337507';
+    calls.mockImplementationOnce(async()=>json({...directory,gis_code:missingGis}))
+      .mockImplementationOnce(async()=>json({gisCode:missingGis,xmin:null,ymin:null,xmax:null,ymax:null}));
+    const response=await metadata(request('/api/villages/map?village='+id));
+    expect(response.status).toBe(200);
+    const payload=await response.json();
+    expect(payload.available).toBe(false);
+    expect(response.headers.get('Netlify-CDN-Cache-Control')).toBeNull();
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
   });
   it('serves a bounded live XYZ tile for the same directory village',async()=>{
     const response=await tiles(request('/api/punjab/village-tiles?village='+id+'&z=16&x=46516&y=26607'));

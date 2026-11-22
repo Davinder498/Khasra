@@ -8,16 +8,24 @@ export default async function handler(request: Request) {
   try { id = villageId(query(request, ['village'], ['village']).get('village')); }
   catch { return fail(400, 'A valid village UUID is required.'); }
   try {
-    const row = await getVillage(id);
-    if(row){
-      const verified=presentMap(row);
-      if(verified.available)return Response.json(verified,{headers:{'Cache-Control':'no-store'}});
-    }
+    // Read the small public directory first. Most Punjab villages have an
+    // on-demand map; avoid an unnecessary second Supabase read for them.
     const directoryRow=await getDirectoryVillage(id);
-    if(directoryRow)return Response.json(await onDemandVillageMap(directoryRow),{headers:{'Cache-Control':'no-store'}});
-    return row
-      ? Response.json(presentMap(row),{headers:{'Cache-Control':'no-store'}})
-      : fail(404,'Village not found.');
+    if(!directoryRow)return fail(404,'Village not found.');
+    if(directoryRow.map_status==='raster_verified'){
+      const row=await getVillage(id);
+      if(row){
+        const approved=presentMap(row);
+        if(approved.available)return Response.json(approved,{headers:{
+          'Cache-Control':'no-store',
+          'Netlify-CDN-Cache-Control':'public, max-age=30, durable',
+        }});
+      }
+    }
+    const sourceMap=await onDemandVillageMap(directoryRow);
+    return Response.json(sourceMap,{headers:sourceMap.available
+      ? {'Cache-Control':'no-store','Netlify-CDN-Cache-Control':'public, max-age=30, durable'}
+      : {'Cache-Control':'no-store'}});
   } catch { return fail(503, 'Village metadata is temporarily unavailable. Please retry.'); }
 }
 export const config: Config = { path: '/api/villages/map', rateLimit: { windowSize: 60, windowLimit: 90, aggregateBy: ['ip', 'domain'] } };

@@ -7,7 +7,7 @@ import type { Bounds } from '../../shared/villages';
 
 const SOURCE = 'https://gisbhunaksha.punjab.gov.in';
 const MAX_RESPONSE = 2_000_000;
-const SIZE = 384;
+const SIZE = 256;
 const MAX_CACHE = 80;
 const TTL_MS = 5 * 60 * 1000;
 const cache = new Map<string,{bounds: Bounds; until: number; visuallyCandidate: boolean}>();

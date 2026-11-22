@@ -1,3 +1,9 @@
+# Faster live Android map loading
+
+The Android map now renders directly via MapLibre after it receives bounded source-backed village metadata. The old extra center-tile download is removed: MapLibre requests each live raster tile just once. Keep the loading overlay until native map rendering completes; native map errors still show retry/fallback. A 30-second Netlify CDN cache applies only to successful public village metadata and does not cache parcel/owner data or WMS images. Measure cold and warm map loading on a physical Android phone before claiming a user-visible speedup.
+
+---
+
 # Live BhuNaksha map status guidance (2026-11-22)
 
 Village selection checks the Punjab BhuNaksha live source for the requested village, whether or not it was previously sampled. The public village list never labels maps “verified” or “not verified”; those are internal operational fields. If the source returns no usable map, show “Live map unavailable”; transient errors offer Retry. Finish the full live Android experience before expanding backup imports or launching manual statewide review. Existing source safeguards, historical backups and legal notices are unchanged.

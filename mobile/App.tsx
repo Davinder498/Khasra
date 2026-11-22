@@ -42,14 +42,6 @@ async function readSavedMap(map: VillageMap, signal: AbortSignal): Promise<Saved
     data.metadata?.villageId !== map.village.id) throw new Error('The saved map data is incomplete or mismatched.');
   return data;
 }
-function centerTile(map: VillageMap) {
-  const bounds = map.bounds!;
-  const lon = (bounds[0]+bounds[2])/2, lat = (bounds[1]+bounds[3])/2;
-  const z=16, n=2**z;
-  const x=Math.floor((lon+180)/360*n);
-  const y=Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*n);
-  return `${apiBase}${map.tilePath!.replace('{z}',String(z)).replace('{x}',String(x)).replace('{y}',String(y))}`;
-}
 function dateOnly(date: string | null | undefined) { return date?.slice(0,10) ?? 'Unknown'; }
 function Action({title,sub,icon,onPress}: {title:string;sub:string;icon:string;onPress:()=>void}) {
   return <Pressable style={styles.actionCard} accessibilityRole="button" onPress={onPress}>
@@ -137,16 +129,9 @@ export default function App() {
         if(!active)return;
         setMetadata(map);
         if(!map.available||!map.bounds||!map.tilePath){setMapStatus('unavailable');return;}
-        try {
-          const response=await fetch(centerTile(map),{signal:controller.signal});
-          if(!response.ok||!response.headers.get('content-type')?.startsWith('image/png'))
-            throw new Error('Live Punjab map unavailable.');
-          await response.arrayBuffer();
-        }catch(liveError){
-          if(!map.backupMapPath||controller.signal.aborted)throw liveError;
-          const saved=await readSavedMap(map,controller.signal);
-          if(active){setSavedMap(saved);setMapMode('saved');setShowKaram(false);}
-        }
+        // MapLibre fetches the live tiles itself and reports loading failures.
+        // Do not download a separate center tile first: it duplicates the
+        // government WMS request and delays the actual Android map.
         if(active)setMapStatus('ready');
       }catch(cause){
         if(active){setMapStatus('error');setMapError(controller.signal.aborted?'The map request timed out.':
