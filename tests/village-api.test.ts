@@ -84,6 +84,8 @@ describe('registry API through pinned Supabase SDK', () => {
     const body = await response.json();
     expect(body.available).toBe(true); expect(body.bounds).toEqual(row.geographic_bounds);
     expect(body.tilePath).toBe(`/api/punjab/village-tiles?village=${id}&z={z}&x={x}&y={y}`);
+    expect(body.measurementTilePath).toBe(`/api/punjab/village-tiles?village=${id}&z={z}&x={x}&y={y}&overlay=length-krm`);
+    expect(body.backupMapPath).toBe(`/api/punjab/village-backup?village=${id}&projection=geographic`);
     expect(body.notice).toContain('accuracy unverified');
     const url = new URL(fetcher.mock.calls[0][0]);
     expect(url.searchParams.get('id')).toBe(`eq.${id}`); expect(url.searchParams.get('published')).toBe('eq.true');
@@ -93,7 +95,7 @@ describe('registry API through pinned Supabase SDK', () => {
   it.each(['unverified','extent_verified','unavailable'])('does not expose a loadable map for %s', async status => {
     fetcher.mockResolvedValueOnce(dbResponse({...row,map_status:status}));
     const body = await (await metadata(request(`/api/villages/map?village=${id}`))).json();
-    expect(body).toMatchObject({available:false,bounds:null,tilePath:null});
+    expect(body).toMatchObject({available:false,bounds:null,tilePath:null,measurementTilePath:null,backupMapPath:null});
   });
 
   it('treats unknown/unpublished UUID as not found', async () => {
@@ -146,6 +148,34 @@ describe('selected-village tile security and upstream failures', () => {
     {...row,geographic_bounds:[75,32,74,33]}, {...row,gis_code:'bad'},
   ])('rejects unverified/invalid village map records', async candidate => {
     fetcher.mockResolvedValueOnce(dbResponse(candidate)); expect((await tiles(request(validTile))).status).toBe(409); expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it('returns source LENGTH_KRM as a separately selected raster tile without accepting layer IDs from clients', async () => {
+    const response = await tiles(request(validTile + '&overlay=length-krm'));
+    expect(response.status).toBe(200);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const url = new URL(fetcher.mock.calls[1][0]);
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      LAYERS:'OVERLAY_LAYER',STYLES:'OVERLAY_LAYER',overlay_codes:'c8JskKkQTvyWcMpKwtkg0Q,',
+      state:'03',gis_code:row.gis_code,SRS:'EPSG:4326',VERSION:'1.1.1'
+    });
+    expect(url.searchParams.get('BBOX')).not.toBeNull();
+  });
+  it.each(['&overlay=anything','&overlay=length-krm&overlay=length-krm',
+    '&overlay_codes=c8JskKkQTvyWcMpKwtkg0Q,','&overlay=length-krm&gis_code=arbitrary'])(
+    'rejects arbitrary and duplicated original-measurement layer requests: %s', async suffix => {
+      expect((await tiles(request(validTile+suffix))).status).toBe(400);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+  it('disables measurement tiles in an otherwise approved village without source-pixel verification', async () => {
+    const other = {...row,gis_code:'0100101009030352'};
+    fetcher.mockResolvedValueOnce(dbResponse(other));
+    const map = await (await metadata(request(`/api/villages/map?village=${id}`))).json();
+    expect(map.available).toBe(true);
+    expect(map.measurementTilePath).toBeNull();
+    fetcher.mockClear();
+    fetcher.mockResolvedValueOnce(dbResponse(other));
+    expect((await tiles(request(validTile+'&overlay=length-krm'))).status).toBe(409);
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
   it('rejects a tile outside the selected bounds before Punjab fetch', async () => {
     expect((await tiles(request(`/api/punjab/village-tiles?village=${id}&z=16&x=0&y=0`))).status).toBe(404); expect(fetcher).toHaveBeenCalledTimes(1);

@@ -21,6 +21,27 @@ describe('controlled Punjab WMS proxy', () => {
     expect(url.searchParams.get('WIDTH')).toBe('800');
     expect(options.redirect).toBe('error');
   });
+  it('proxies only the known source LENGTH_KRM image overlay on the existing fixed village', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(png, { headers: { 'Content-Type': 'image/png' } }));
+    vi.stubGlobal('fetch', fetcher);
+    const response = await handler(request('&overlay=length-krm'));
+    expect(response.status).toBe(200);
+    const url = fetcher.mock.calls[0][0] as URL;
+    expect(url.searchParams.get('LAYERS')).toBe('OVERLAY_LAYER');
+    expect(url.searchParams.get('STYLES')).toBe('OVERLAY_LAYER');
+    expect(url.searchParams.get('overlay_codes')).toBe('c8JskKkQTvyWcMpKwtkg0Q,');
+    expect(url.searchParams.get('gis_code')).toBe(villageWmsParams.gis_code);
+    expect(url.searchParams.get('CRS')).toBe('EPSG:3857');
+  });
+  it.each(['&overlay=unknown','&overlay=length-krm&overlay=length-krm',
+    '&overlay_codes=c8JskKkQTvyWcMpKwtkg0Q,', '&overlay=length-krm&gis_code=other',
+    '&overlay=length-krm&LAYERS=VILLAGE_MAP'])(
+    'rejects unapproved measurement source parameters: %s', async suffix => {
+      const fetcher = vi.fn();
+      vi.stubGlobal('fetch', fetcher);
+      expect((await handler(request(suffix))).status).toBe(400);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
   it.each(['&url=https://example.com', '&LAYERS=OTHER', '&gis_code=other', '&REQUEST=GetFeatureInfo', '&width=1'])('rejects unsafe parameters: %s', async extra => {
     const fetcher = vi.fn();
     vi.stubGlobal('fetch', fetcher);

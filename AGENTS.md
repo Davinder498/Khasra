@@ -1,3 +1,11 @@
+# Current owner-approved instruction superseding historical milestone limits (2026-11-21)
+
+**Android-first, live-source-first.** The Android app is the primary delivery product, based on Punjab BhuNaksha's live cadastral map and per-parcel owner details. The owner has explicitly approved displaying available ownership/share information, and bulk importing for independent emergency backup. Earlier "web first", "do not bulk-download", "no ownership UI" and milestone-approval statements below are superseded by this decision. Continue imports in Gurdaspur district first with source reconciliation, throttling, errors and documented Karam imagery gaps; do **not** silently relax failed-source, privacy or map-verification gates. iOS follows Android. Live owner-name search across all plots remains unproven and cannot be faked.
+
+Keep source credentials private, use only Kisaan dedicated Supabase project, do not assume Karam units/owner shares are legally verified, and keep the public backup disabled until data reuse rights are reviewed.
+
+---
+
 # Kisaan project instructions
 
 Read [docs/PRODUCT.md](docs/PRODUCT.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATA-SOURCES.md](docs/DATA-SOURCES.md), and [docs/MILESTONES.md](docs/MILESTONES.md) before changing project scope or architecture. These documents record current decisions; update them when an approved decision changes.

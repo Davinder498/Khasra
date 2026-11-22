@@ -1,3 +1,11 @@
+# Approved Android-first implementation decision — 2026-11-21
+
+**Supersedes the historical "web first" and "ownership outside scope" paragraphs below.** Kisaan will be a native **Android-first** land-information app based on **live Punjab BhuNaksha** data for maps, khasra lookup, original Karam image annotations and available parcel ownership details. Build iOS only after the Android experience is ready. The importer and private Supabase database continue in parallel **only as emergency fallback** and a source-history copy; they must not silently replace live land information while Punjab is available.
+
+Follow the approved green Kisaan mockups: Home, village/location selector, cadastral map, parcel selection, parcel detail tabs, exact khasra search, and eventually owner search/related parcels. The source supports on-demand plot discovery/details but no verified live **owner-name search across plots**, so the owner tab must clearly state that it is in development rather than present fake search results.
+
+Source-original numerical Karam measurements are not available as structured data; show the verified original LENGTH_KRM map layer when it exists. Do not convert digital geometry into original Karam labels or assert survey-grade accuracy. Original area unit contract and owner share scope remain unverified; show original source values as-is with a clear notice. Android build and live on-device evidence are still pending; PR #17 is not merged/released.
+
 # Product context
 
 Kisaan is intended to help Punjab farmers find a village and explore its cadastral map. The primary experience is **village search → full cadastral village map → pan/zoom → parcels and khasra numbers**. The village map is the entry point; later parcel interactions should build on that context.
@@ -17,3 +25,27 @@ Ownership information is outside the approved scope. Do not add it or bulk-downl
 ## Explicit parcel acquisition authorization (2026-11-01)
 
 The project owner subsequently authorized continuous statewide parcel acquisition from the already imported village directory. This supersedes the original six-village / no-parcel restriction for **backend import operations only**. The mobile/web public UI, legal ownership accuracy, reuse permissions, and field-grade GPS alignment remain separately gated. [Statewide parcel importer design](research/STATEWIDE-PARCEL-IMPORT.md).
+
+## District-first complete core-data acquisition decision (2026-11-18)
+
+The project owner prioritizes **complete core parcel data, village by village, district by district**, rather than statewide polygon counts. Core: source plot ID and khasra label, original native/geographic polygons, source area and verified units, source original Karam measurements, and available ownership/revenue fields. PNIU and other metadata are enrichment. Missing source dimensions and owner responses must remain explicit gaps, never silently complete. **Active first production district: Gurdaspur**, reference village **Nanoharni** (688 source features). Muzaffar Pur/Jalandhar is historical research, not the active district. Owner source-empty is acceptable and separately distinguished from retrieval failure. The original LENGTH_KRM layer has been listed, but numeric per-edge retrieval is still unverified; do not claim original dimensional data is stored. A bounded fresh-village Chuharpur test has been activated: the existing parcel Cron runs once per minute **only within that village**, at up to 10 source details per invocation, with automatic next-village and next-district handoff disabled. It stops when its source inventory is processed or a hard data-quality error occurs. This is **not yet** the complete original Karam measurement importer. See [district-first core import](research/DISTRICT-FIRST-CORE-IMPORT.md).
+
+## Original Karam annotation viewing pilot (2026-11-20)
+
+The Chuharpur Gurdaspur source-feature import is reconciled: all 177 stored, owner available on 99 and source-empty on 78, with 16 blank khasra labels preserved by source ID. No numeric per-plot original measurements were extracted. A source-PNG pixel test proves the `LENGTH_KRM` image overlay renders for both Chuharpur and Nanoharni in native and geographic WMS. An optional source-image show/hide control is implemented on PR #17 for the published Nanoharni mobile map and fixed web proof, with no user-controlled source layers. App and numeric-source completeness are separate; original line labels must not be presented as verified survey dimensions. Worker control is stopped in review with auto-advance off.
+
+## Emergency map backup decision (2026-11-20)
+
+The imported Punjab village and parcel data has a second purpose: Kisaan's emergency backup when live BhuNaksha stops responding. The app should **prefer live BhuNaksha** and then use saved parcel polygons, khasra labels and their observed-at dates if an independently drawable backup is legally and operationally enabled. The first pilot supports a private 688-feature GeoJSON map for Nanoharni. Its user-facing route is disabled until source republication rights and secure Netlify credentials are approved. It does not back up original LENGTH_KRM raster labels or permit public owner-data disclosure. See [district-first core import](research/DISTRICT-FIRST-CORE-IMPORT.md).
+
+## Android-first live source and emergency map behavior (2026-11-21)
+
+- Android uses the Kisaan-controlled live Punjab BhuNaksha map and parcel services first. Only **six** villages are currently published to the app, and only **three** have a verified live map. The private backup directory and parcel collection must not be presented as public live map coverage.
+- If live map rendering fails, an **explicitly approved** saved GeoJSON village map may be shown, with visible source-check dates and a stale-data warning. Tap selection in saved mode uses saved polygon geometry locally and displays **only** recorded khasra label and saved map area. It never shows saved owner names, shares, or original Karam labels.
+- Public emergency map use is disabled until the source-data republication permissions are confirmed and deployment credentials are configured; the interface must not silently claim otherwise. No field boundary, area unit, or ownership share is legally verified by the app.
+- The next Android release gates are broader per-village raster verification, live parcel selection testing on a physical Android device, an approved saved-mode outage simulation, and confirmation of source terms. The iOS build follows Android acceptance, reusing shared APIs.
+
+## Backup continuity boundary (2026-11-21)
+
+The user approved live-first Android and continued **emergency backup** importing in parallel. A district-restricted, inventory-reconciled handoff may progress to the next Gurdaspur village without wrongly waiting for structured Karam numbers that BhuNaksha does not expose. Each checkpoint clearly records **original Karam not independently backed up**, and publication remains off. This is **not** the same as certifying the whole village as survey-accurate or legally current. A source failed/uncertain village must halt rather than silently skip.
+

@@ -1,3 +1,13 @@
+# Android-first source integration milestone (2026-11-21)
+
+Approved goal: build **Android before iOS**, with live BhuNaksha as the regular map, khasra and owner-information source; retain imports only for emergency source outages.
+
+**Implemented on PR #17 (not merged):** green Kisaan Android home, location selector, live cadastral map with optional original Karam image, map-tap parcel lookup, exact khasra search, validated source plot details/ownership tabs and WMS plot selection. Live REST adapters are fixed-origin, published-village restricted and rate-limited. Owner search across the full source is unverified, so the app shows a transparent placeholder. Existing database saved-map fallback is still closed to public use pending source rights and manual outage testing.
+
+**Concurrent backup importer:** continued in Gurdaspur from the finished Chuharpur review into Rasulpur `0808700200428280`, source inventory 798 features. First 10 geometry/area/owner requests succeeded with zero errors; the scheduled worker was then explicitly enabled to process the remainder at a 10-request-per-invocation cap and stops automatically for review on source incompleteness. No next-village or next-district auto-advance is enabled. Do not claim numeric Karam source acquisition is complete.
+
+Remaining acceptance: Expo Android JS bundling, on-device integration, live government API status checks, material Android navigation audit, legally approved source data display/republication as applicable, genuine owner-search solution and robust district-wide map verification. **iOS remains deferred.**
+
 # Milestones
 
 Work one milestone at a time. The entries below describe sequence and intent, not approval to implement future milestones.
@@ -21,3 +31,20 @@ Ownership functionality and bulk parcel downloads are not authorized by this roa
 ## Subsequent explicit authorization — statewide backend parcel import (2026-11-01)
 
 The owner subsequently approved continuous village and parcel acquisition in the dedicated Khasra Supabase project. The parcel importer is implemented as an independently controlled five-minute Cron with a guarded queue selecting **only villages already resolved by the other village-directory Cron**. The queue advances after full source-ID/geometry reconciliation; problematic villages are quarantined for review rather than marked complete. The first village Muzaffar Pur has 478/478 imported; Nanoharni is the second village. See [Statewide parcel import](research/STATEWIDE-PARCEL-IMPORT.md). This explicit approval supersedes the preceding restriction **for backend import only**. Public owner display, measurement features, and GPS accuracy remain separate decisions.
+
+## Current priority — district-first complete core import (2026-11-18)
+
+At the owner's direction, work first on **one district, one village, all core parcel categories, then the next village**. The current data foundation does not import original LENGTH_KRM measurements; owner source errors remain common. **Start with Gurdaspur / Nanoharni (688 already inventoried source features).** Jalandhar / Muzaffar Pur was an earlier reference study, not the active district. An eight-source-record ownership recheck classified all eight upstream errors as empty source ownership, leaving 515 owner-available and 173 source-empty features. The 27-item source-layer catalogue includes LENGTH_KRM as MULTILINESTRING, but original numeric per-edge dimensions remain unverified. An initial 10-source-detail test passed for fresh Gurdaspur village Chuharpur (177-source-feature inventory), and the existing parcel Cron has been enabled **for this one village only** with max 10 source details per minute, a guard to skip disabled/nonmatching workers, and no automatic village/district advance. New private Supabase district plan and per-parcel category audit were applied; district auto-advance remains **disabled**. The previous statewide parcel job is now a bounded Chuharpur-only worker, scheduled once a minute and configured to stop for core-data review after the village inventory is processed. See [reference pilot](research/DISTRICT-FIRST-CORE-IMPORT.md). No claim of complete original dimensions or legal ownership should be made until separately verified.
+
+## Chuharpur pilot reconciliation / map overlay (2026-11-20)
+
+Chuharpur (`0808700200428279`), Gurdaspur, is now **177/177 source-feature geometry imported and reconciled**, 99 owner-available and 78 source-empty, no unresolved owner or source-ID failures. 16 original blank khasra labels are preserved; original numeric Karam edge lengths remain unavailable as structured records. Separate authenticated pixel checks show the source `LENGTH_KRM` overlay has visible raster content in native and geographic WMS for Chuharpur and Nanoharni. The mobile Nanoharni map and single-village web proof gain a safe optional source-image toggle on PR #17, subject to build and manual rendering checks. `village_core_source_review` reports eligible-for-exception-review only; no numeric-measurement or survey claim. The parcel worker **stopped in review**, automatic next-village and next-district progression are still disabled.
+
+## Saved-map emergency backup prototype (2026-11-20)
+
+A new private Supabase RPC generates an independently drawable **688-polygon Nanoharni** GeoJSON map from Kisaan's own database, with exact khasra/source IDs and observed-at dates and without ownership disclosure or upstream BhuNaksha requests. Netlify can serve it behind a permission-approval switch and server-only credentials; user-facing release is **disabled until approval**. Both fixed web proof and mobile selected-village app code attempt live WMS first and can render stored shapes in a separately labelled saved mode after failure. Original Karam measurement annotations, live ownership details and full statewide backups are not yet available through this fallback. Do not call this a production-ready public outage recovery until legal/source permission, build tests and device outage drills pass.
+
+## Bounded Gurdaspur backup importer continuity (2026-11-21)
+
+Private Supabase migration `20261122020056` adds independent emergency-backup readiness audit and a one-minute, one-Cron Gurdaspur-only handoff. It may move to the next source-resolved village **only** after all current village source IDs, valid polygons, original source area, and available/empty ownership results reconcile with zero unresolved errors. A running village remains limited to ten detail requests per invocation. This does not activate old nationwide progression or mark a village's original structured Karam measurements as saved. Initial test: Rasulpur 100/798 stored and zero failures; no actual next-village handoff has occurred yet. No iOS work.
+

@@ -2,7 +2,6 @@ import type { Config } from '@netlify/functions';
 import { villageWmsParams } from '../../src/punjab/config';
 
 const upstream = 'https://gisbhunaksha.punjab.gov.in/WMS';
-const fixedParams = new Map(Object.entries(villageWmsParams).map(([k, v]) => [k.toUpperCase(), v]));
 const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
 
 function error(message: string, status: number) {
@@ -16,12 +15,24 @@ export default async function handler(request: Request): Promise<Response> {
     return response;
   }
   const query = new URL(request.url).searchParams;
+  // The one-village web proof can switch only between its pinned cadastral map
+  // and the real LENGTH_KRM map-image overlay, never arbitrary WMS layers.
+  if (query.has('overlay') && query.get('overlay') !== 'length-krm') return error('Unsupported map overlay.', 400);
+  const lengthOverlay = query.get('overlay') === 'length-krm';
+  const expected = lengthOverlay ? {
+    ...villageWmsParams,
+    LAYERS: 'OVERLAY_LAYER',
+    STYLES: 'OVERLAY_LAYER',
+    overlay_codes: 'c8JskKkQTvyWcMpKwtkg0Q,',
+  } : villageWmsParams;
+  const fixedParams = new Map(Object.entries(expected).map(([k, v]) => [k.toUpperCase(), v]));
   const dynamic = new Map<string, string>();
   const seen = new Set<string>();
   for (const [key, value] of query) {
     const normalized = key.toUpperCase();
     if (seen.has(normalized)) return error('Duplicate WMS parameter.', 400);
     seen.add(normalized);
+    if (normalized === 'OVERLAY' && value === 'length-krm') continue;
     if (fixedParams.has(normalized)) {
       if (value !== fixedParams.get(normalized)) return error('Unsupported WMS configuration.', 400);
     } else if (['BBOX', 'WIDTH', 'HEIGHT'].includes(normalized)) {
@@ -41,7 +52,7 @@ export default async function handler(request: Request): Promise<Response> {
     }
   }
   const url = new URL(upstream);
-  for (const [key, value] of Object.entries(villageWmsParams)) url.searchParams.set(key, value);
+  for (const [key, value] of Object.entries(expected)) url.searchParams.set(key, value);
   for (const [key, value] of dynamic) url.searchParams.set(key, value);
 
   try {

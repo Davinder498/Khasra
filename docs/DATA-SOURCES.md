@@ -1,3 +1,9 @@
+# Live parcel API implementation — 2026-11-21
+
+Live Punjab BhuNaksha endpoints integrated behind Kisaan's Netlify adapter: `getMapPlots`, `getPlotAtXY`, `getPlotInfo`, restricted `PLOT_LIST` WMS. Their public sources use fixed `https://gisbhunaksha.punjab.gov.in`, village GIS codes from Kisaan's published registry, source plot IDs and exact source khasra strings; no arbitrary HTTP URL is supplied by a client. The adapters return guarded parcel details and parse plain-text `Owner Name`, `Owner Share`, `Khewat No`, `Land Type`, `Field Area` blocks without interpreting ownership-share scope. The direct source contract was previously observed on real Punjab samples (M1.2); current API unit tests use mocks. **Android real-device integration is not yet verified.**
+
+`LENGTH_KRM` remains an original WMS image. No source numeric per-edge dimensions are fabricated; map area source units are not independently confirmed. Punjab service and record availability can change, so show clear availability/freshness notices. Live owner-name cross-parcel search remains unverified and must not be represented as available.
+
 # Punjab data sources
 
 ## Confirmed services
@@ -30,3 +36,15 @@ The project owner explicitly approved `Nanoharni` and `Muzaffar Pur` as romanize
 ## Approved backend bulk parcel ingestion (2026-11-01)
 
 The project owner separately authorized the BhuNaksha parcel acquisition workflow described in [Statewide Parcel Import](research/STATEWIDE-PARCEL-IMPORT.md). `POST /rest/MapInfo/getMapPlots` supplies two parallel arrays, `id` (unique source feature ID) and `kide` (possibly duplicate/blank khasra label). `POST /rest/MapInfo/getPlotInfo` with state, GIS code, both `plotno` and `plotid` retrieves matching feature geometry, area and sometimes raw revenue-owner text. The importer preserves each source ID and raw text, treats blanks as unknown features (not assumed legal parcels), and keeps owner shares unverified. This backend ingestion approval supersedes the historic no-bulk-download directive above; downstream legal/survey assertions, publication, and upstream reuse/access issues remain unresolved.
+
+## Original Karam map annotations — verified raster-only pilot (2026-11-20)
+
+BhuNaksha `getLayers(TABLE_LAYER_MASTER)` provides `LENGTH_KRM` (master ID `c8JskKkQTvyWcMpKwtkg0Q`, geometry type `MULTILINESTRING`) for Nanoharni and Chuharpur, Gurdaspur. Isolated WMS `OVERLAY_LAYER` requests with `overlay_codes=<ID>,` and source-derived bounds returned **nontransparent** 256×256 PNGs in both the previously proven native WMS format (1.3.0) and mobile geographic format (1.1.1 EPSG:4326). Pixel evidence and exact limitations are in [district pilot](research/DISTRICT-FIRST-CORE-IMPORT.md).
+
+The controlled Netlify adapter adds a single named optional `length-krm` source overlay for **published/raster-verified Nanoharni only**. Client code cannot supply layer IDs, GIS codes, WMS style, coordinates outside allowed tile bounds, or arbitrary upstream URLs. The mobile viewer and M0 web proof render source-backed labels separately over the base village map when enabled.
+
+This is an image layer, **not a structured original numeric per-parcel length dataset**. `parcel_measurements` is not populated by these PNGs, and the layer must not be used to claim verified survey dimensions or on-ground GPS accuracy. Missing ownership stays distinct from failed ownership retrieval.
+
+## Reuse and emergency backup publication (2026-11-20)
+
+Stored BhuNaksha polygons and raw owner text can support a technically independent Kisaan map. A service-only function verifies the exact saved village source inventory and produces owner-free native or geographic GeoJSON, including original khasra labels, source map-area values and checked-at timestamps. It never calls BhuNaksha. The initial public-facing backup route is **off by default** while the appropriate Punjab data-reuse/license and privacy conditions are checked; do not infer permission from simply having imported the records. Punjab government's general copyright policy references proper permission and attribution, while NIC's generic BhuNaksha policy may not govern the Punjab dataset. Original LENGTH_KRM labels are currently rendered as BhuNaksha images, not independently stored; their fallback status must remain unavailable.

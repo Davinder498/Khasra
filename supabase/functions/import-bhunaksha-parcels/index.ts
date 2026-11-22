@@ -60,17 +60,31 @@ async function reconcile(db:DB,c:Control){
   .select("inventoried_features,import_done,import_queued,import_failed,import_unresolved,stored_features,valid_geometries,plot_identity_mismatches,ready_for_source_review")
   .eq("village_id",c.village_id).single();
  if(error||!data)throw error||new Error("Missing reconciliation row");
- const ready=data.ready_for_source_review===true&&data.inventoried_features===c.inventory_count;
+ const geometryReady=data.ready_for_source_review===true&&data.inventoried_features===c.inventory_count;
+ // Core completion is distinct from geometry-only completeness; original LENGTH_KRM
+ // numeric source contract is unverified, so never auto-advance based on polygon count.
+ const {data:core,error:coreError}=await db.from("village_core_import_audit")
+  .select("fully_resolved_core,measurement_contract_status,owner_source_errors,original_measurements_present")
+  .eq("village_id",c.village_id).maybeSingle();
+ if(coreError)throw coreError;
+ const ready=geometryReady&&core?.fully_resolved_core===true&&core?.measurement_contract_status==="structured_verified";
+ const reason=!geometryReady?"Reconciliation mismatch (inventory/stored/geometry/source IDs)"
+  :"Core ownership/measurement source validation is pending; district advance blocked";
  await updateQueue(db,c.village_id,{
   status:ready?"complete":"review",completed_at:ready?now():null,
-  last_error:ready?null:"Reconciliation mismatch (inventory/stored/geometry/source IDs)"
+  last_error:ready?null:reason
  });
- await updateControl(db,{phase:ready?"complete":"review",last_error:ready?null:"Reconciliation mismatch"});
- return json({status:ready?"village_complete":"village_needs_review",village_id:c.village_id,reconciliation:data});
+ await updateControl(db,{phase:ready?"complete":"review",enabled:ready?c.enabled:false,last_error:ready?null:reason});
+ return json({status:ready?"village_core_complete":"village_core_review_required",village_id:c.village_id,
+   geometry_ready:geometryReady,core_ready:ready,reconciliation:data,core});
 }
 async function work(db:DB,c:Control){
- const {data:village,error:vErr}=await db.from("villages").select("id,gis_code").eq("id",c.village_id).single();
+ const {data:village,error:vErr}=await db.from("villages").select("id,gis_code,district_code").eq("id",c.village_id).single();
  if(vErr||!village)throw vErr||new Error("Village missing");
+ // District isolation: do not allow old statewide or Jalandhar imports to resume.
+ const {data:active,error:districtError}=await db.from("district_core_import_plan")
+  .select("district_code").eq("district_code",village.district_code).eq("is_active",true).maybeSingle();
+ if(districtError||!active)throw districtError||new Error("Village is outside the active district");
  // STRICT ELIGIBILITY: completed depth-5 GIS-code import from the separate village Cron.
  const {data:node,error:nErr}=await db.from("bhunaksha_import_nodes").select("gis_code")
   .eq("depth",5).eq("status","done").eq("gis_code",village.gis_code).limit(1);
@@ -140,7 +154,7 @@ async function work(db:DB,c:Control){
     const row={village_id:c.village_id,source_plot_id:item.source_plot_id,plot_no_raw:item.plot_no_raw,
      geometry_wkt_raw:data.the_geom,area_raw:data.area==null?null:String(data.area),
      map_area_raw:data.map_area==null?null:String(data.map_area),
-     formatted_area_raw:data.area_formatted==null?null:String(data.area_formatted),
+     formatted_area_raw:(data.formatedArea??data.area_formatted)==null?null:String(data.formatedArea??data.area_formatted),
      source_data:data,source_checked_at:now(),record_status:"unverified"};
     stage="parcel_upsert";
     const {error:upErr}=await db.from("parcels").upsert(row,{onConflict:"village_id,source_plot_id"});

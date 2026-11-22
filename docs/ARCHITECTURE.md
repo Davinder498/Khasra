@@ -1,3 +1,17 @@
+# Live-first Android API architecture (approved 2026-11-21)
+
+The native Android app is the current delivery priority. Normal operation uses the **public Punjab BhuNaksha live service** through constrained Kisaan Netlify routes. The separately imported Supabase parcel/owner tables are the **backup**, not the regular live parcel read path.
+
+- `GET /api/punjab/village-tiles`: selected village UUID resolves to a published/verified GIS code; WMS 1.1.1 EPSG:4326 tiles render the cadastral map.
+- `GET /api/punjab/parcel-at`: a bounded geographic map tap is converted to sampled source UTM Zone 43N XY, sent as `getPlotAtXY`, then resolved through `getPlotInfo`. No source URL or arbitrary GIS code is accepted from Android.
+- `GET /api/punjab/parcel-search`: matches exact source khasra labels through `getMapPlots`. Multiple feature IDs are retained as separate matches, including duplicate labels.
+- `GET /api/punjab/parcel-detail`: uses the exact village, source plot ID and khasra label to request `getPlotInfo`; validates all three before returning typed fields, filtered owner blocks and raw source area strings. Raw HTML, WKT and unrelated source properties are not exposed in responses.
+- `GET /api/punjab/parcel-highlight`: restricted original WMS `PLOT_LIST` overlay for the selected plot and map tile, without caller-supplied layer or host configuration.
+
+These endpoints rate-limit callers, verify published village map bounds, allow only the fixed government origin and use source timeouts and validation. They do not grant client access to raw private Supabase parcels or save public parcel data. The current Android screens are Home, Village, Map, Khasra Search, Parcel Details, and a truthful Owner Search placeholder. Current verified village selection remains small; completing statewide eligibility requires source geographic rendering validation.
+
+The existing emergency database GeoJSON function is **not** part of normal reads and remains closed to public use pending source republication terms. No iOS-specific work is in this phase.
+
 # Architecture context
 
 ## Preserved web implementation (Milestone 0)
@@ -40,3 +54,18 @@ See [M2B validation](research/M2B-REGISTRY-VALIDATION.md) for database applicati
 ## Deployed statewide parcel import foundation (2026-11-01)
 
 The project owner explicitly approved continuous parcel importing. Dedicated Khasra Supabase now contains `parcel_import_control`, `parcel_village_queue`, `parcel_import_inventory`, `parcels`, and `parcel_ownership_entries`, with private RLS, source-ID uniqueness, PostGIS geometry materialization and reconciliation. A five-minute Edge Function worker acquires a single-flight lease, imports only villages with `bhunaksha_import_nodes.depth=5,status='done'` matching their exact GIS code, and advances after source-feature reconciliation. No client calls Punjab directly, and no public parcel/owner API was added. See [workflow and limits](research/STATEWIDE-PARCEL-IMPORT.md).
+
+## Bounded original measurement overlays (2026-11-20)
+
+The mobile selected-village metadata optionally exposes a **Kisaan-owned** `measurementTilePath`, only for separately pixel-verified and already published raster villages. The controlled tile adapter pins BhuNaksha `OVERLAY_LAYER`/`LENGTH_KRM` ID on the server and uses the same WMS 1.1.1 EPSG:4326 BBOX and tile size as the base cadastral tile; a web M0 proxy uses its existing fixed native WMS configuration. Both reject unknown source parameters and never expose arbitrary WMS configuration to clients. Visual overlays are distinct from persisted `parcel_measurements` and legal/survey boundary measurements.
+
+## Resilient live-first map fallback (2026-11-20)
+
+The native and web clients first request the official Punjab BhuNaksha WMS tile. A missing/failed tile can trigger a **separate** Kisaan-controlled saved-map endpoint. Supabase's private `kisaan_emergency_map` RPC returns source-reconciled PostGIS polygons as geographic GeoJSON (mobile), or original native XY GeoJSON (the deliberately fixed M0 web view). Client-side map code renders these independently of BhuNaksha; it never invents original LENGTH_KRM labels. GeoJSON metadata includes source checked-at range, not a claim of current official accuracy.
+
+The Netlify endpoint has a strict one-village allowlist, bounded payload and limits, and only contacts Supabase with a **server-only** service key. It must remain fail-closed unless `KISAAN_BACKUP_PUBLISH_APPROVED=true` is deliberately configured after the actual Punjab source-data rights have been reviewed. `service_role` RPC execute rights only; no direct anonymous access to private parcels or owner tables is granted. This is a limited standby capability, not yet a public failover service.
+
+## District-contained, reconciled backup-only importer handoff (2026-11-21)
+
+The importer keeps **Gurdaspur** as the single active district and leaves the full-core `district_core_import_plan.advance_enabled=false` and existing `parcel_import_control.auto_advance=false` safeguards unchanged. A separate private, no-public-grants `village_emergency_backup_audit` represents only source-inventory-reconciled parcel shapes, area and available ownership. It explicitly flags that original LENGTH_KRM annotations are not independently saved. The guarded SQL `kisaan_backup_advance_one_gurdaspur_village()` can advance to **one** eligible empty Gurdaspur candidate only after the current village is fully counted, all owner source-empty responses are classified, all source errors are zero and the worker is paused/unleased. The same one-minute parcel Cron dispatches bounded upstream batch work when the control is active, or guarded private backup handoff when paused in review. The change cannot claim complete original numeric Karam measurements, publish backup data, or switch districts.
+

@@ -12,3 +12,13 @@ main { position: relative; flex: 1; min-height: 0; }
 .error { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 button { cursor: pointer; font: inherit; }
 .credit { position: absolute; bottom: 0; right: 0; background: #fffffff0; padding: .3rem .5rem; font-size: .7rem; pointer-events: none; }
+
+.map-tools { position: absolute; top: 1rem; right: 1rem; max-width: min(16rem, calc(100% - 2rem)); background: #fffffff5; border: 1px solid #dce1dc; border-radius: 8px; padding: .6rem .8rem; font-size: .78rem; box-shadow: 0 2px 8px #00000012; }
+.map-tools button { border: 1px solid #b9cabb; background: #e7f0e6; color: #204d35; border-radius: 6px; padding: .45rem .65rem; font-size: .83rem; font-weight: 650; }
+.map-tools button[aria-pressed="true"] { background: #1e5b43; color: #fff; }
+.map-tools p { margin: .45rem 0 .2rem; line-height: 1.35; color: #605844; }
+.map-tools span { display: block; margin-top: .35rem; color: #204d35; }
+.map-tools div[role="alert"] { margin-top: .35rem; color: #8c3328; }
+.map-tools div[role="alert"] button { margin-left: .4rem; }
+
+.saved-map-notice { position: absolute; bottom: 1.4rem; left: 1rem; max-width: min(29rem, calc(100% - 2rem)); background: #fff6da; border: 1px solid #b79b5f; color: #644913; padding: .7rem .9rem; border-radius: 7px; font-size: .83rem; line-height: 1.45; pointer-events: none; }

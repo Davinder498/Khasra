@@ -11,13 +11,17 @@ export function tileBounds(z: number, x: number, y: number): [number, number, nu
 export default async function handler(request: Request) {
   if (request.method !== 'GET') return fail(405, 'Only GET is supported.');
   let id: string, z: number, x: number, y: number;
+  let lengthOverlay = false;
   try {
-    const params = query(request, ['village', 'z', 'x', 'y'], ['village', 'z', 'x', 'y']);
+    const params = query(request, ['village', 'z', 'x', 'y', 'overlay'], ['village', 'z', 'x', 'y']);
+    const overlay = params.get('overlay');
+    if (overlay !== null && overlay !== 'length-krm') throw new Error();
     id = villageId(params.get('village'));
     const raw = ['z', 'x', 'y'].map(key => params.get(key)!);
     if (raw.some(value => !/^(0|[1-9]\d{0,5})$/.test(value))) throw new Error();
     [z, x, y] = raw.map(Number);
     if (z < 12 || z > 19 || x >= 2 ** z || y >= 2 ** z) throw new Error();
+    lengthOverlay = overlay === 'length-krm';
   } catch { return fail(400, 'Use a valid village UUID and integer XYZ coordinates at zoom 12–19.'); }
   let row;
   try { row = await getVillage(id); }
@@ -25,6 +29,8 @@ export default async function handler(request: Request) {
   if (!row) return fail(404, 'Village not found.');
   const map = presentMap(row);
   if (!map.available || !map.bounds || !/^\d{15,17}$/.test(row.gis_code)) return fail(409, 'Map not yet verified for this village.');
+  // Only source-pixel-verified Nanoharni is enabled; upstream layer IDs remain server-owned.
+  if (lengthOverlay && row.gis_code !== '0808904533628011') return fail(409, 'Original measurement overlay not yet verified for this village.');
   const bounds = tileBounds(z, x, y);
   if (bounds[2] <= map.bounds[0] || bounds[0] >= map.bounds[2] || bounds[3] <= map.bounds[1] || bounds[1] >= map.bounds[3]) {
     return fail(404, 'Tile is outside the selected village.');
@@ -32,7 +38,10 @@ export default async function handler(request: Request) {
   const url = new URL('https://gisbhunaksha.punjab.gov.in/WMS');
   for (const [key, value] of Object.entries({
     SERVICE: 'WMS', VERSION: '1.1.1', REQUEST: 'GetMap', FORMAT: 'image/png', TRANSPARENT: 'true',
-    LAYERS: 'VILLAGE_MAP', STYLES: 'VILLAGE_MAP', state: '03', gis_code: row.gis_code,
+    LAYERS: lengthOverlay ? 'OVERLAY_LAYER' : 'VILLAGE_MAP',
+    STYLES: lengthOverlay ? 'OVERLAY_LAYER' : 'VILLAGE_MAP',
+    ...(lengthOverlay ? { overlay_codes: 'c8JskKkQTvyWcMpKwtkg0Q,' } : {}),
+    state: '03', gis_code: row.gis_code,
     SRS: 'EPSG:4326', BBOX: bounds.join(','), WIDTH: '256', HEIGHT: '256',
   })) url.searchParams.set(key, value);
   try {

@@ -47,7 +47,7 @@ export function VillagePicker({ onSelect, onClose }: { onSelect: (v: Village) =>
     <View style={styles.tabs}>
       {(['search', 'browse'] as const).map(tab => <Pressable key={tab} accessibilityRole="button"
         accessibilityState={{ selected: mode === tab }} style={[styles.tab, mode === tab && styles.active]}
-        onPress={() => setMode(tab)}><Text style={styles.tabText}>{tab === 'search' ? 'Search villages' : 'Browse district'}</Text></Pressable>)}
+        onPress={() => setMode(tab)}><Text style={styles.tabText}>{tab === 'search' ? 'Search villages' : 'Select location'}</Text></Pressable>)}
       {onClose && <Pressable accessibilityRole="button" accessibilityLabel="Close village picker" style={styles.close} onPress={onClose}><Text>Close</Text></Pressable>}
     </View>
     {mode === 'search' ? <TextInput accessibilityLabel="Search village by Punjabi name, English alias or code"
@@ -60,11 +60,11 @@ export function VillagePicker({ onSelect, onClose }: { onSelect: (v: Village) =>
       </View>}
     <Text style={styles.coverage}>{coverageNotice}</Text>
     <ScrollView style={styles.results} keyboardShouldPersistTaps="handled">
-      {status === 'idle' && <Text style={styles.message}>Enter at least two characters, or browse the seeded districts.</Text>}
+      {status === 'idle' && <Text style={styles.message}>Enter at least two characters to search, or choose Select location to browse districts.</Text>}
       {status === 'loading' && <View style={styles.loading}><ActivityIndicator color="#1e5b43" /><Text style={styles.message}>Loading villages…</Text></View>}
       {status === 'error' && <View><Text accessibilityRole="alert" style={styles.message}>{error}</Text>
         <Pressable accessibilityRole="button" style={styles.retry} onPress={() => setAttempt(v => v + 1)}><Text style={styles.link}>Retry</Text></Pressable></View>}
-      {status === 'ready' && items.length === 0 && villages.length === 0 && <Text style={styles.message}>No villages found in this sample. Try another spelling, a village code, or Browse district.</Text>}
+      {status === 'ready' && items.length === 0 && villages.length === 0 && <Text style={styles.message}>No villages found in the current verified directory. Try another spelling, source code or district.</Text>}
       {status === 'ready' && items.map(item => <Pressable key={item.code} accessibilityRole="button" style={styles.row}
         onPress={() => district ? setTehsil(item) : setDistrict(item)}><Text style={styles.name}>{item.name}</Text><Text style={styles.context}>{item.code} · {district ? 'Tehsil' : 'District'} →</Text></Pressable>)}
       {status === 'ready' && villages.map(village => <Pressable key={village.id} accessibilityRole="button"
@@ -82,14 +82,14 @@ export function VillagePicker({ onSelect, onClose }: { onSelect: (v: Village) =>
 }
 
 const styles = StyleSheet.create({
-  panel: { flexShrink: 1, backgroundColor: '#fffdf8', padding: 14, borderBottomWidth: 1, borderColor: '#d6ded2' },
+  panel: { flex: 1, backgroundColor: '#fffdf8', padding: 14, borderBottomWidth: 1, borderColor: '#d6ded2' },
   tabs: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   tab: { paddingHorizontal: 10, paddingVertical: 12, borderRadius: 8 }, active: { backgroundColor: '#e2ecdf' },
   tabText: { color: '#194c37', fontWeight: '600' }, close: { marginLeft: 'auto', paddingVertical: 12, paddingHorizontal: 6 },
   input: { minHeight: 48, borderWidth: 1, borderColor: '#a5b6a4', borderRadius: 8, paddingHorizontal: 12, marginTop: 10, color: '#153d2c', fontSize: 16 },
   breadcrumb: { flexDirection: 'row', flexWrap: 'wrap', paddingVertical: 12, alignItems: 'center' },
   link: { color: '#1e5b43', fontWeight: '600' }, coverage: { fontSize: 11, lineHeight: 16, color: '#687369', marginVertical: 8 },
-  results: { maxHeight: 240 }, loading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  results: { flex: 1 }, loading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   message: { color: '#526353', paddingVertical: 12, lineHeight: 20 }, retry: { paddingVertical: 12 },
   row: { paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#d6ded2', gap: 4 },
   name: { color: '#153d2c', fontSize: 18, fontWeight: '600' }, alias: { fontSize: 12, color: '#435a47' },
