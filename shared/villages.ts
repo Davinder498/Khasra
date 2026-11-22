@@ -41,7 +41,7 @@ export interface VillageMap {
   notice: string;
   verifiedAt: string | null;
 }
-export const coverageNotice = 'Select any village to check its live cadastral map from Punjab BhuNaksha. Some villages may not have a usable map.';
+export const coverageNotice = 'Search the imported Punjab village directory. Select a village to check its live cadastral map from BhuNaksha. Some villages may not have a usable map.';
 export interface VillageResults { villages: Village[]; limit: number; coverage: string }
 export interface BrowseResults {
   level: 'district' | 'tehsil' | 'village';
