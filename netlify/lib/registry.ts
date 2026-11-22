@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { cleanBhunakshaName } from '../../shared/villages';
 import type { Bounds, MapStatus, Village, VillageMap } from '../../shared/villages';
 import { hasOnDemandRaster, onDemandBounds } from './punjab-on-demand';
 
@@ -11,20 +12,25 @@ export interface VillageRow {
   village_aliases: { name_raw: string; language: string; alias_type: string; provenance: string }[];
 }
 const columns = 'id,name_raw,village_code,gis_code,district_code,district_name_raw,tehsil_code,tehsil_name_raw,kanungo_code,kanungo_name_raw,patwar_code,patwar_name_raw,map_status,geographic_bounds,verified_at,attribution,use_notice,village_aliases(name_raw,language,alias_type,provenance)';
-export const directoryColumns = 'id,name_raw,village_code,district_code,district_name_raw,tehsil_code,tehsil_name_raw,kanungo_code,kanungo_name_raw,patwar_code,patwar_name_raw,map_status';
+export const directoryColumns = 'id,name_raw,name_display,english_auto,village_code,district_code,district_name_raw,tehsil_code,tehsil_name_raw,kanungo_code,kanungo_name_raw,patwar_code,patwar_name_raw,map_status';
 export interface DirectoryVillageRow {
-  id: string; name_raw: string; village_code: string; gis_code: string;
+  id: string; name_raw: string; name_display?: string; english_auto?: string; village_code: string; gis_code: string;
   district_code: string; district_name_raw: string; tehsil_code: string; tehsil_name_raw: string;
   kanungo_code: string; kanungo_name_raw: string; patwar_code: string; patwar_name_raw: string;
   map_status: MapStatus;
 }
 export function presentDirectoryVillage(row: DirectoryVillageRow): Village {
-  return {id:row.id,name:row.name_raw,code:row.village_code,
+  const english=(row.english_auto??'').trim().replace(/\b[a-z]/g,c=>c.toUpperCase());
+  const automaticAlias=/^[A-Za-z0-9 ,.'()\/-]+$/.test(english)&&/[A-Za-z]/.test(english)
+    ? [{name:english,language:'pa-Latn',type:'machine_generated',
+        provenance:'Automatic Bhunaksha transliteration; not an official English spelling'}]
+    : [];
+  return {id:row.id,name:row.name_display||cleanBhunakshaName(row.name_raw),code:row.village_code,
     district:{code:row.district_code,name:row.district_name_raw},
     tehsil:{code:row.tehsil_code,name:row.tehsil_name_raw},
     kanungo:{code:row.kanungo_code,name:row.kanungo_name_raw},
     patwar:{code:row.patwar_code,name:row.patwar_name_raw},
-    aliases:[],mapStatus:row.map_status};
+    aliases:automaticAlias,mapStatus:row.map_status};
 }
 export function unverifiedDirectoryMap(row: DirectoryVillageRow): VillageMap {
   return {village:presentDirectoryVillage(row),available:false,bounds:null,tilePath:null,
@@ -48,7 +54,7 @@ function client() {
 
 export function presentVillage(row: VillageRow): Village {
   return {
-    id: row.id, name: row.name_raw, code: row.village_code,
+    id: row.id, name: cleanBhunakshaName(row.name_raw), code: row.village_code,
     district: { code: row.district_code, name: row.district_name_raw },
     tehsil: { code: row.tehsil_code, name: row.tehsil_name_raw },
     kanungo: { code: row.kanungo_code, name: row.kanungo_name_raw },
@@ -95,7 +101,13 @@ export async function searchVillages(q: string | null, district: string | null, 
   }
   for(const row of directory.data as unknown as DirectoryVillageRow[]) {
     const village=presentDirectoryVillage(row);
-    if(!results.has(village.id))results.set(village.id,village);
+    const existing=results.get(village.id);
+    if(existing){
+      for(const alias of village.aliases){
+        if(!existing.aliases.some(a=>a.name.toLowerCase()===alias.name.toLowerCase()))
+          existing.aliases.push(alias);
+      }
+    }else results.set(village.id,village);
   }
   return [...results.values()].slice(0,20);
 }

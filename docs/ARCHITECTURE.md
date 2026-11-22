@@ -1,3 +1,21 @@
+# Source-safe bilingual village directory (2026-11-22)
+
+The public read-only `village_directory` contains three generated, stored
+fields: `name_display`, `english_auto`, and `english_key`. They are
+automatically derived from `name_raw` for all existing rows and source
+importer updates. `villages.name_raw`, `village_directory.name_raw` and
+GIS codes are never changed. Numeric map-section suffixes are retained.
+
+The invoker `search_village_directory` RPC now matches original Punjabi
+names, village/GIS code and automatically transliterated Latin names. A
+secondary optional-a consonant search key handles common differences in
+Romanization. Search remains a bounded 20 results for 2–80 characters.
+The API presents clean Punjabi display names with approximate English search
+spellings; separately human-reviewed aliases are preferred in search results.
+This does not change independently verified live map status, ownership
+results or private backup access. The generated names do not certify a
+government-approved English spelling.
+
 # Punjab-wide on-demand live map previews (2026-11-22)
 
 Khasra does not need to prevalidate all 13,092 Punjab BhuNaksha village entries
