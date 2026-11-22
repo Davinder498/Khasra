@@ -1,0 +1,64 @@
+name: One-time hosted live map performance and safety check
+on:
+  push:
+    branches: [probe/live-map-speed-after]
+    paths: ['.github/workflows/live-map-speed-after.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check production source metadata, warm speed and one live raster
+        shell: bash
+        run: |
+          node --input-type=module <<'EOF'
+          const base='https://khasra.netlify.app';
+          const cases=[
+            {name:'Sadpur',id:'5b349b24-e40c-46eb-8e19-533a505e3d31'},
+            {name:'Nanoharni',id:'565eb9e2-e822-4a13-826a-fdac55f6a2d5'},
+            {name:'Uggi-2 missing map',id:'2c67c346-88db-409e-a166-a8d620a36000'},
+          ];
+          const stats=[];
+          async function metadata(item,pass){
+            const start=performance.now();
+            const r=await fetch(base+'/api/villages/map?village='+item.id,
+              {redirect:'error',signal:AbortSignal.timeout(29000)});
+            const body=await r.json();
+            const ms=Math.round(performance.now()-start);
+            const cache=r.headers.get('cache-status')??r.headers.get('x-nf-cache-status')??'not exposed';
+            if(r.status!==200||body.village?.id!==item.id)throw new Error(item.name+': invalid map metadata');
+            console.log('AFTER_METADATA',JSON.stringify({name:item.name,pass,ms,available:body.available,
+              cache,publicBrowserCache:r.headers.get('cache-control')}));
+            stats.push({name:item.name,pass,ms,cache,available:body.available});
+            return body;
+          }
+          const sadpur=cases[0];
+          const warmUp=await metadata(sadpur,1);
+          if(!warmUp.available||!warmUp.bounds)throw new Error('Sadpur map must still be available');
+          await new Promise(r=>setTimeout(r,1000));
+          const repeat=await metadata(sadpur,2);
+          if(!repeat.available)throw new Error('Sadpur became unavailable on repeat');
+          const b=repeat.bounds,n=2**16,z=16;
+          const lon=(b[0]+b[2])/2,lat=(b[1]+b[3])/2;
+          const x=Math.floor((lon+180)/360*n);
+          const y=Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*n);
+          const path=repeat.tilePath.replace('{z}',String(z)).replace('{x}',String(x)).replace('{y}',String(y));
+          const tileStart=performance.now();
+          const t=await fetch(base+path,{signal:AbortSignal.timeout(29000)});
+          const bytes=new Uint8Array(await t.arrayBuffer());
+          const tileMs=Math.round(performance.now()-tileStart);
+          if(t.status!==200||!t.headers.get('content-type')?.startsWith('image/png')||
+            bytes.length<24||bytes[0]!==137||bytes[1]!==80)throw new Error('Sadpur map tile missing');
+          console.log('AFTER_TILE',JSON.stringify({name:'Sadpur',tileMs,bytes:bytes.length,z,x,y,cache:t.headers.get('cache-status')}));
+          const nano=await metadata(cases[1],1);
+          if(!nano.available||!nano.measurementTilePath)throw new Error('Nanoharni/Karam must remain enabled');
+          const uggi=await metadata(cases[2],1);
+          if(uggi.available)throw new Error('Uggi-2 should not advertise a live map');
+          console.log('AFTER_SUMMARY',JSON.stringify({results:stats,success:true}));
+          EOF
