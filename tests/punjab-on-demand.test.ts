@@ -73,7 +73,8 @@ describe('Province-wide live map on demand (not a verified-map publication)',()=
     const map=await response.json();
     expect(map).toMatchObject({available:true,bounds:b,verifiedAt:null,measurementTilePath:null,
       backupMapPath:null,village:{id,mapStatus:'unverified'}});
-    expect(map.notice).toContain('not been independently map-verified');
+    expect(map.notice).toContain('provisional');
+    expect(map.notice.toLowerCase()).not.toContain('verified');
     expect(map.tilePath).toContain('village='+id);
     expect(JSON.stringify(map)).not.toContain(gis);
     expect(calls.mock.calls.some(([url])=>String(url).includes('getVVVVExtentGeoref'))).toBe(true);

@@ -1,3 +1,9 @@
+# Live map source status separated from internal technical verification (2026-11-22)
+
+The public-facing Android village picker no longer displays the private `mapStatus` stored in API metadata. That field and its matching Supabase value remain for internal source and Karam-overlay safeguards, with unchanged GIS code, RLS, and WMS validation. Directory availability is unknown until the live source is queried. The Android map UI distinguishes usable live imagery, missing/unusable source imagery, and transient source errors; source notices avoid the potentially misleading term "verified". After delivering the live Android features, return to emergency imports and deeper review. Existing import data and safety controls remain intact.
+
+---
+
 # Source-safe bilingual village directory (2026-11-22)
 
 The public read-only `village_directory` contains three generated, stored
