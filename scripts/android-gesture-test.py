@@ -81,27 +81,35 @@ class EmulatorConsole:
         self.sock.sendall((cmd+"\n").encode())
         out=self._read()
         if "KO:" in out:raise RuntimeError("Emulator command failed: "+cmd+" -> "+out)
+    def event(self,*parts):
+        # Send individual hardware events and sync between contacts, matching
+        # the official Android Emulator Console multi-touch instructions.
+        for part in parts:
+            self.command("event send "+part)
     def frame(self,slot_coords):
-        parts=[]
         for slot,x,y in slot_coords:
-            parts.extend([f"EV_ABS:ABS_MT_SLOT:{slot}",
-                          f"EV_ABS:ABS_MT_POSITION_X:{x}",
-                          f"EV_ABS:ABS_MT_POSITION_Y:{y}"])
-        parts.append("EV_SYN:0:0")
-        self.command("event send "+" ".join(parts))
+            self.event(f"EV_ABS:ABS_MT_SLOT:{slot}",
+                       f"EV_ABS:ABS_MT_POSITION_X:{x}",
+                       f"EV_ABS:ABS_MT_POSITION_Y:{y}",
+                       "EV_SYN:0:0")
     def pinch(self,cx,cy,zoom_in):
-        start,end=(72,260) if zoom_in else (260,72)
-        self.command("event send EV_ABS:ABS_MT_SLOT:0 EV_ABS:ABS_MT_TRACKING_ID:10 "
-                     f"EV_ABS:ABS_MT_POSITION_X:{cx-start} EV_ABS:ABS_MT_POSITION_Y:{cy} "
-                     "EV_KEY:BTN_TOUCH:1 EV_SYN:0:0")
-        self.command("event send EV_ABS:ABS_MT_SLOT:1 EV_ABS:ABS_MT_TRACKING_ID:11 "
-                     f"EV_ABS:ABS_MT_POSITION_X:{cx+start} EV_ABS:ABS_MT_POSITION_Y:{cy} EV_SYN:0:0")
-        for idx in range(1,15):
-            distance=round(start+(end-start)*idx/14)
+        start,end=(45,285) if zoom_in else (285,45)
+        self.event("EV_ABS:ABS_MT_SLOT:0",
+                   "EV_ABS:ABS_MT_TRACKING_ID:10",
+                   f"EV_ABS:ABS_MT_POSITION_X:{cx-start}",
+                   f"EV_ABS:ABS_MT_POSITION_Y:{cy}",
+                   "EV_KEY:BTN_TOUCH:1","EV_SYN:0:0")
+        self.event("EV_ABS:ABS_MT_SLOT:1",
+                   "EV_ABS:ABS_MT_TRACKING_ID:11",
+                   f"EV_ABS:ABS_MT_POSITION_X:{cx+start}",
+                   f"EV_ABS:ABS_MT_POSITION_Y:{cy}","EV_SYN:0:0")
+        for idx in range(1,18):
+            distance=round(start+(end-start)*idx/17)
             self.frame([(0,cx-distance,cy),(1,cx+distance,cy)])
-            time.sleep(.055)
-        self.command("event send EV_ABS:ABS_MT_SLOT:0 EV_ABS:ABS_MT_TRACKING_ID:-1 EV_SYN:0:0")
-        self.command("event send EV_ABS:ABS_MT_SLOT:1 EV_ABS:ABS_MT_TRACKING_ID:-1 EV_KEY:BTN_TOUCH:0 EV_SYN:0:0")
+            time.sleep(.065)
+        self.event("EV_ABS:ABS_MT_SLOT:0","EV_ABS:ABS_MT_TRACKING_ID:-1","EV_SYN:0:0")
+        self.event("EV_ABS:ABS_MT_SLOT:1","EV_ABS:ABS_MT_TRACKING_ID:-1",
+                   "EV_KEY:BTN_TOUCH:0","EV_SYN:0:0")
     def close(self):
         self.sock.close()
 
@@ -126,6 +134,14 @@ def run():
     if not result:raise RuntimeError("Unable to determine emulator dimensions")
     w,h=map(int,result.groups())
     center=(w//2,int(h*.52))
+    # Establish that Android's gesture handler is receiving real touches
+    # before judging the multi-touch injector itself.
+    gestures_before=sum(1 for e in get_trace() if e.get("type")=="camera" and e.get("userInteraction"))
+    adb("shell","input","swipe",str(center[0]-100),str(center[1]),str(center[0]+100),str(center[1]),"650")
+    time.sleep(2)
+    gestures_after=sum(1 for e in get_trace() if e.get("type")=="camera" and e.get("userInteraction"))
+    if gestures_after<=gestures_before:
+        raise RuntimeError("Native map did not recognize preflight single-finger pan; touch test cannot proceed")
     console=EmulatorConsole()
     report=[]
     try:
