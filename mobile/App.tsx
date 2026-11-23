@@ -327,7 +327,7 @@ export default function App() {
               if(selectedDetail&&!detailRendered){
                 const key=imageWindowKey(selectedDetail);
                 const request=nativeImageRequest.current;
-                if(request?.villageId!==selected?.id||request.key!==key)return;
+                if(!request||request.villageId!==selected?.id||request.key!==key)return;
                 if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
                   type:'detail_native_rendered',window:key,
                   elapsed_ms:Date.now()-request.started,
