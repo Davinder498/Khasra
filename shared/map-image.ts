@@ -107,3 +107,12 @@ export function detailImageAllowed(window: LiveImageWindow, villageRaw: unknown)
   return !(b[2]<=v[0]||b[0]>=v[2]||b[3]<=v[1]||b[1]>=v[3])&&
     b[0]>=v[0]-.2&&b[1]>=v[1]-.2&&b[2]<=v[2]+.2&&b[3]<=v[3]+.2;
 }
+
+/** A native ImageSource identity is one immutable image extent and resolution.
+ * Never reuse the same native source when its BBOX changes while loading. */
+export function imageWindowKey(window:LiveImageWindow):string {
+  const value=[...window.bounds,window.width,window.height].join(',');
+  let hash=2166136261;
+  for(let i=0;i<value.length;i++)hash=Math.imul(hash^value.charCodeAt(i),16777619);
+  return (hash>>>0).toString(16).padStart(8,'0');
+}
