@@ -469,6 +469,17 @@ export default function App() {
                   const baseOutput=results[0]!;
                   const karamOutput=results[1]??null;
                   cachedImageFiles.current.push(...results);
+                  // Bound storage even if MapLibre never reports another fully
+                  // rendered frame (for example during a source outage).
+                  const keep=new Set([
+                    detailWindow?.baseUri,detailWindow?.karamUri,
+                    baseOutput.uri,karamOutput?.uri,
+                  ]);
+                  const removeCount=Math.max(0,cachedImageFiles.current.length-10);
+                  for(const old of cachedImageFiles.current.splice(0,removeCount)){
+                    if(keep.has(old.uri))cachedImageFiles.current.push(old);
+                    else try{old.delete();}catch{/* OS cache can be evicted. */}
+                  }
                   nativeImageRequest.current={
                     villageId,key,started,downloadedAt:Date.now(),
                   };
