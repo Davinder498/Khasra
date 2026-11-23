@@ -1,0 +1,66 @@
+name: One-time Sadhpur original Karam layer proof
+on:
+  push:
+    branches: [probe/sadhpur-karam-layer]
+    paths: ['.github/workflows/probe-sadhpur-karam.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check pillow
+      - name: Safely compare the actual Punjab original LENGTH_KRM image for two villages
+        env:
+          PYTHONUNBUFFERED: '1'
+        run: |
+          python - <<'PY'
+          import json,time,urllib.request,urllib.parse,io,math
+          from PIL import Image
+          ROOT='https://gisbhunaksha.punjab.gov.in'
+          examples=[
+            ('Sadhpur Amritsar','0201600602337507'),
+            ('Nanoharni Gurdaspur','0808904533628011'),
+          ]
+          def source_get(url,post=None):
+            request=urllib.request.Request(url,data=post,headers={'User-Agent':'Khasra-technical-source-probe/1.0','Accept':'image/png,application/json'})
+            with urllib.request.urlopen(request,timeout=18) as res:
+              return res.status,res.headers.get('content-type',''),res.read(2100000)
+          for name,gis in examples:
+            data=urllib.parse.urlencode({'state':'03','giscode':gis,'srs':'4326'}).encode()
+            status,ctype,raw=source_get(ROOT+'/rest/MapInfo/getVVVVExtentGeoref',post=data)
+            obj=json.loads(raw)
+            extent=[obj.get(k) for k in ['xmin','ymin','xmax','ymax']]
+            match=obj.get('gisCode')==gis
+            valid=match and all(isinstance(z,(int,float)) and math.isfinite(z) for z in extent) and extent[0]<extent[2] and extent[1]<extent[3]
+            print('SOURCE_EXTENT',json.dumps({'village':name,'identity_matches':match,'valid':valid,'bbox':extent}))
+            if not valid:continue
+            for level,bbox in [('whole',extent),('center_z16',None)]:
+              if bbox is None:
+                west,south,east,north=extent;lat=(south+north)/2;lon=(west+east)/2
+                z=16;n=2**z;x=int((lon+180)/360*n);y=int((1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2*n)
+                latitude=lambda row:math.degrees(math.atan(math.sinh(math.pi*(1-2*row/n))))
+                bbox=[x/n*360-180,latitude(y+1),(x+1)/n*360-180,latitude(y)]
+              params={
+                'SERVICE':'WMS','VERSION':'1.1.1','REQUEST':'GetMap','FORMAT':'image/png','TRANSPARENT':'true',
+                'LAYERS':'OVERLAY_LAYER','STYLES':'OVERLAY_LAYER',
+                'overlay_codes':'c8JskKkQTvyWcMpKwtkg0Q,',
+                'state':'03','gis_code':gis,'SRS':'EPSG:4326','BBOX':','.join(map(str,bbox)),
+                'WIDTH':'256','HEIGHT':'256'}
+              status,ctype,raw=source_get(ROOT+'/WMS?'+urllib.parse.urlencode(params))
+              result={'village':name,'level':level,'http':status,'mime':ctype,'bytes':len(raw)}
+              try:
+                im=Image.open(io.BytesIO(raw)).convert('RGBA')
+                pixels=list(im.getdata())
+                nontransparent=sum(1 for p in pixels if p[3]>0)
+                ink=sum(1 for p in pixels if p[3]>0 and min(p[:3])<235)
+                result.update({'dimensions':list(im.size),'nontransparent':nontransparent,'ink':ink})
+              except Exception as e:result['image_issue']=str(e)[:80]
+              print('KARAM_SOURCE',json.dumps(result))
+              time.sleep(.7)
+          PY
