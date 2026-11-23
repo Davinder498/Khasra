@@ -1,3 +1,13 @@
+## Direct native WMS detail refresh performance (2026-11-23)
+
+After PR #32 stabilized zoom, the owner confirmed that the cadastral image becomes sharp more slowly than on the official Punjab Bhunaksha site. Uggi-1 Android emulator baseline recorded three initial detail staging-to-native-render intervals of approximately 7.0, 5.6 and 4.6 seconds (not a controlled official-site comparison).
+
+Android previously waited 300 ms after the gesture, downloaded the image with `Image.prefetch`, and then mounted a MapLibre ImageSource which could load the URL again. The update now waits 180 ms and hands the image URL and fixed geographic corners **directly to native MapLibre**, avoiding the sequential React Native prefetch. The whole-village raster stays visible throughout, including on source failure. Source data, source labels, Karam alignment, village ownership and emergency backup behavior are unchanged.
+
+Only opt-in test APKs log `image_requested` and `detail_native_rendered` events with native refresh elapsed milliseconds. `scripts/verify-android-zoom-trace.mjs` reports the sampled render times and rejects a gesture test that never loads a sharper image. Android screenshot pairs still require visual inspection: no duplicate labels, no clipped image, and sharpness after settling. Official Bhunaksha is the source of truth, and no timing advantage over its website is claimed without a matched device/network comparison.
+
+---
+
 ## Automated physical Android zoom test (issue #31)
 
 This uses **AndroidX UI Automator's real two-finger pinch gestures** on the Android phone connected to your Windows PC over Android Studio Wi-Fi debugging. The script does **not** require a USB cable, screen recording, root access or Expo Metro development server.
