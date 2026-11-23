@@ -1,3 +1,13 @@
+## Android duplicate label report and first rendering correction (2026-11-22)
+
+The owner reported apparent duplicate black khasra numbers and red original Karam numbers after enabling live original labels in Uggi-1. A controlled source-image comparison [GitHub run 45090299616](https://github.com/Davinder498/Khasra/actions/runs/45090299616) fetched the same Uggi-1 area from BhuNaksha as four 256-pixel XYZ WMS images and as one 512-pixel image, for each of VILLAGE_MAP and LENGTH_KRM overlay. The samples did not show systematic two copies of each annotation. Live source imagery and stored parcels were not altered.
+
+MapLibre's raster paint defaults to a 300ms tile cross-fade, which can show two renderings of source-drawn text at different zooms and cause transient doubles. The Android map now uses `raster-fade-duration: 0` for cadastral image, Karam labels and selected-parcel highlight. This is a presentation-only change and does not discard repeated legitimate numeric edge values or merge duplicate khasra source records.
+
+**Outstanding physical test:** verify Uggi-1 at the same pan/zoom with Karam off and on, including after zooming stops. If exact numbers still repeat after the map is stationary, this is not fully fixed; investigate WMS source-level tile labels and alternatives to tiled WMS (viewport-sized source images or metatiles) before claiming a duplicate-free map. Never silently delete source labels.
+
+---
+
 ## On-demand original Karam coverage (2026-11-22)
 
 The priority remains the complete live Android cadastral experience, with backup import expansion deferred. Instead of adding one province-wide hardcoded source-checked village at a time, Kisaan now checks a selected village's original Bhunaksha `LENGTH_KRM` WMS imagery *only after* the base cadastral map has fully rendered on Android. Existing Nanoharni, Chuharpur, and Sadhpur source-evidenced overlays appear immediately; other villages are dynamically probed. If source overlay contains usable drawn markings, the existing **Show Karam labels** toggle appears; if the source returns a valid but blank image, no toggle is shown. Temporary source failures are not silently treated as confirmed absence or allowed to affect the base map.
