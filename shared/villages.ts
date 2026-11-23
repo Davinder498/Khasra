@@ -26,6 +26,10 @@ export interface Village {
   aliases: VillageAlias[];
   mapStatus: MapStatus;
 }
+export interface KaramAvailability {
+  available: boolean;
+  measurementTilePath: string | null;
+}
 export interface VillageMap {
   village: Village;
   available: boolean;
