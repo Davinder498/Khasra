@@ -1,0 +1,71 @@
+name: One-time Khasra duplicated label diagnosis
+on:
+  push:
+    branches: [probe/double-label-wms]
+    paths: ['.github/workflows/double-label-probe.yml']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check pillow
+      - name: Compare tile label rendering with a single viewport image
+        shell: bash
+        run: |
+          python - <<'PY'
+          from PIL import Image,ImageDraw,ImageFont
+          import math,io,base64,urllib.request,urllib.parse,json,time
+          gis='0100702120429880'
+          z=16
+          xs=[46497,46498]
+          ys=[26780,26781]
+          n=2**z
+          lat=lambda y: math.degrees(math.atan(math.sinh(math.pi*(1-2*y/n))))
+          tile_bbox=lambda x,y:[x/n*360-180,lat(y+1),(x+1)/n*360-180,lat(y)]
+          union=[tile_bbox(xs[0],ys[-1])[0],tile_bbox(xs[0],ys[-1])[1],tile_bbox(xs[-1],ys[0])[2],tile_bbox(xs[-1],ys[0])[3]]
+          print('PROBE_BOUNDS',json.dumps({'gis':gis,'z':z,'xs':xs,'ys':ys,'whole':union}))
+          def fetch_image(b,wh,overlay):
+            p={
+              'SERVICE':'WMS','VERSION':'1.1.1','REQUEST':'GetMap','FORMAT':'image/png','TRANSPARENT':'true',
+              'LAYERS':'OVERLAY_LAYER' if overlay else 'VILLAGE_MAP',
+              'STYLES':'OVERLAY_LAYER' if overlay else 'VILLAGE_MAP',
+              **({'overlay_codes':'c8JskKkQTvyWcMpKwtkg0Q,'} if overlay else {}),
+              'state':'03','gis_code':gis,'SRS':'EPSG:4326','BBOX':','.join(str(x) for x in b),
+              'WIDTH':str(wh),'HEIGHT':str(wh)}
+            url='https://gisbhunaksha.punjab.gov.in/WMS?'+urllib.parse.urlencode(p)
+            req=urllib.request.Request(url,headers={'User-Agent':'Khasra map tile diagnosis','Accept':'image/png'})
+            with urllib.request.urlopen(req,timeout=22) as resp:
+              assert resp.status==200 and resp.headers.get_content_type()=='image/png'
+              data=resp.read(2000000)
+            img=Image.open(io.BytesIO(data)).convert('RGBA')
+            assert img.size==(wh,wh)
+            return img
+          output=Image.new('RGB',(1024,1100),'#eeeeee')
+          draw=ImageDraw.Draw(output)
+          for idx,overlay in enumerate((False,True)):
+            mosaic=Image.new('RGBA',(512,512),(255,255,255,0))
+            for yi,y in enumerate(ys):
+              for xi,x in enumerate(xs):
+                sub=fetch_image(tile_bbox(x,y),256,overlay)
+                mosaic.alpha_composite(sub,(xi*256,yi*256))
+                time.sleep(.2)
+            original=fetch_image(union,512,overlay)
+            bg=Image.new('RGBA',(512,512),'white');bg.alpha_composite(mosaic)
+            bg2=Image.new('RGBA',(512,512),'white');bg2.alpha_composite(original)
+            output.paste(bg.convert('RGB'),(0,idx*550+35))
+            output.paste(bg2.convert('RGB'),(512,idx*550+35))
+            draw.text((12,idx*550+8),'Karam overlay 2x2 tiles' if overlay else 'Base parcel map 2x2 tiles',fill='black')
+            draw.text((524,idx*550+8),'SINGLE WMS IMAGE, same area',fill='black')
+            print('PROBE_LAYER',json.dumps({'layer':'karam' if overlay else 'base',
+              'tile_mosaic_bytes':sum(len(fetch_image(tile_bbox(x,y),256,overlay).tobytes()) for x,y in []),
+              'mosaic_bbox':union,'single_size':original.size}))
+          bio=io.BytesIO();output.save(bio,'PNG',optimize=True)
+          print('PROBE_PNG_BYTES',len(bio.getvalue()))
+          print('PROBE_IMAGE_BASE64='+base64.b64encode(bio.getvalue()).decode('ascii'))
+          PY
