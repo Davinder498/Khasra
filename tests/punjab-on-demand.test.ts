@@ -78,8 +78,9 @@ describe('Province-wide live map on demand (not a verified-map publication)',()=
     const response=await metadata(request('/api/villages/map?village='+id));
     expect(response.status).toBe(200);
     const map=await response.json();
-    expect(map).toMatchObject({available:true,bounds:b,verifiedAt:null,measurementTilePath:null,
+    expect(map).toMatchObject({available:true,bounds:b,verifiedAt:null,
       backupMapPath:null,village:{id,mapStatus:'unverified'}});
+    expect(map.measurementTilePath).toContain('overlay=length-krm');
     expect(map.notice).toContain('provisional');
     expect(map.notice.toLowerCase()).not.toContain('verified');
     expect(map.tilePath).toContain('village='+id);
@@ -96,7 +97,7 @@ describe('Province-wide live map on demand (not a verified-map publication)',()=
   it('does not CDN-cache unavailable or missing-source map results',async()=>{
     // Use another source GIS identity: the successful previous test may have
     // populated the deliberately short-lived in-memory cache for Chuharpur.
-    const missingGis='0201600602337507';
+    const missingGis='0201600602337508';
     calls.mockImplementationOnce(async()=>json({...directory,gis_code:missingGis}))
       .mockImplementationOnce(async()=>json({gisCode:missingGis,xmin:null,ymin:null,xmax:null,ymax:null}));
     const response=await metadata(request('/api/villages/map?village='+id));
