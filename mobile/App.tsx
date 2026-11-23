@@ -333,7 +333,7 @@ export default function App() {
               </ImageSource>}
             {highlightTiles&&current?.bounds&&
               <RasterSource id="live-highlight" tiles={[apiBase+highlightTiles]}
-                tileSize={256} minzoom={12} maxzoom={19} bounds={current.bounds}>
+                tileSize={256} minzoom={12} maxzoom={19}>
                 <Layer id="selected-plot" type="raster" source="live-highlight"
                   paint={cadastralRasterPaint(.9)}/>
               </RasterSource>}
