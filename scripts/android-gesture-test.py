@@ -64,7 +64,7 @@ def touch_device():
     adb("wait-for-device",timeout=30)
     raw=adb("shell","getevent","-lp",timeout=30)
     (OUT/"touch-device.txt").write_text(raw,encoding="utf-8")
-    for match in re.finditer(r"add device \d+:\s*(/dev/input/event\d+)(.*?)(?=add device \d+:|\\Z)",raw,re.S):
+    for match in re.finditer(r"add device \d+:\s*(/dev/input/event\d+)(.*?)(?=add device \d+:|\Z)",raw,re.S):
         path,block=match.groups()
         if all(token in block for token in ("0035","0036","0039","002f")):
             x=re.search(r"0035\s*:\s*value.*?max\s+(\d+)",block)
@@ -163,6 +163,9 @@ def run():
         settled=last_zoom(get_trace())
         report.append({"direction":"in" if zoom_in else "out",
                        "before":before,"immediately":immediately,"settled":settled})
+        if idx==0 and (before is None or settled is None or settled<=before+.12):
+            raise AssertionError("Native two-finger pinch was not delivered to map; input device: "+device+
+                                 "; test evidence preserved")
         if immediately is not None and settled is not None and abs(settled-immediately)>.55:
             raise AssertionError(f"Zoom changed after gesture without another touch: {report[-1]}")
     trace=get_trace()
