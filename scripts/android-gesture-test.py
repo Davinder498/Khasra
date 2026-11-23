@@ -66,10 +66,14 @@ def touch_device():
     (OUT/"touch-device.txt").write_text(raw,encoding="utf-8")
     for match in re.finditer(r"add device \d+:\s*(/dev/input/event\d+)(.*?)(?=add device \d+:|\Z)",raw,re.S):
         path,block=match.groups()
-        if all(token in block for token in ("0035","0036","0039","002f")):
-            x=re.search(r"0035\s*:\s*value.*?max\s+(\d+)",block)
-            y=re.search(r"0036\s*:\s*value.*?max\s+(\d+)",block)
-            if x and y:
+        # getevent -lp emits symbolic ABS_MT_* labels (unlike -p which
+        # emits hexadecimal codes); Android versions vary between the two.
+        required=(("ABS_MT_POSITION_X","0035"),("ABS_MT_POSITION_Y","0036"),
+                  ("ABS_MT_TRACKING_ID","0039"),("ABS_MT_SLOT","002f"))
+        if all(any(token in block for token in pair) for pair in required):
+            x=re.search(r"(?:ABS_MT_POSITION_X|0035)\s*:\s*value.*?max\s+(\d+)",block)
+            y=re.search(r"(?:ABS_MT_POSITION_Y|0036)\s*:\s*value.*?max\s+(\d+)",block)
+            if x and y and int(x.group(1))>0 and int(y.group(1))>0:
                 return path,int(x.group(1)),int(y.group(1))
     raise RuntimeError("Android emulator has no usable Linux multitouch input device")
 
