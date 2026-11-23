@@ -1,3 +1,11 @@
+## Android detail image refresh optimization (2026-11-23)
+
+Following user-reported slower image sharpness than live Bhunaksha, the Android viewer now stages a sharper original-source image directly in MapLibre after a shorter, 180 ms completed-gesture delay. Previously it separately prefetched the original PNG before MapLibre could load it. The stable whole-village overview remains visible during loading, preventing a blank or postage-stamp map, while Khasra and Karam remain original source-drawn labels.
+
+On-demand server image requests use a directory-first lookup and retain the same fixed GIS identity, official map bounds, layer, dimensions and PNG safety checks. Test-only logs capture time until a fully rendered native detail image; HTTP response `Server-Timing` distinguishes backend lookup and Punjab WMS source wait. No claims of equal/faster performance than the government's live website until a matched real-device test confirms it. No UI design, personal land data, backup importer or database write changes.
+
+---
+
 ## Pending Android pinch zoom regression — source-image handover (2026-11-22)
 
 The owner supplied a live Uggi-1 Android video showing zooming out to a tiny clipped WMS rectangle, large flickering parcel numbers, and delayed map coverage even after PR #30. This is user-facing failure of source-image coverage, not the owner misunderstanding the controls. The Android map now keeps a whole-village overview behind a temporarily staged, preloaded detail image and falls back to the overview as soon as the current detail ceases to cover the visible map. Stale detail requests cannot replace a newer zoom position. Karam and cadastral base use matching geographic image bounds and only one visible scale at a time. The labels remain original Punjab source text. Real two-finger Android gesture acceptance is mandatory; do not state resolved based only on TypeScript/Expo CI.
