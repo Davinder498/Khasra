@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, BackHandler, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar,
+  ActivityIndicator, BackHandler, Image, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar,
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -10,7 +10,7 @@ import { apiBase, readApi } from './api';
 import { VillagePicker } from './VillagePicker';
 import { cadastralRasterPaint } from '../shared/raster-paint';
 import { findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
-import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, type LiveImageWindow } from '../shared/map-image';
+import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, imageWindowCoversBounds, needsDetailImage, detailImageAllowed, type LiveImageWindow } from '../shared/map-image';
 
 type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner';
 type ParcelTab = 'details' | 'owners' | 'more';
@@ -60,8 +60,13 @@ function InfoRow({label,value}: {label:string;value:string|number|null|undefined
 export default function App() {
   const camera=useRef<CameraRef>(null);
   const cameraRefreshTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const imageRequestGeneration=useRef(0);
   const pendingCameraAction=useRef(false);
-  const [imageWindow,setImageWindow]=useState<{id:string;window:LiveImageWindow}|null>(null);
+  // Keep the whole-village image mounted permanently. A second, fully
+  // downloaded image is only shown if it covers the entire live viewport.
+  const [detailWindow,setDetailWindow]=useState<{id:string;window:LiveImageWindow}|null>(null);
+  const [detailCovered,setDetailCovered]=useState(false);
+  const [detailRendered,setDetailRendered]=useState(false);
   const chosenId=useRef<string|null>(null);
   const lookupController=useRef<AbortController|null>(null);
   const karamController=useRef<AbortController|null>(null);
@@ -94,11 +99,11 @@ export default function App() {
       bounds:current.bounds as LngLatBounds,
       padding:{top:24,right:24,bottom:50,left:24},
     }:undefined,[current?.village.id,current?.bounds]);
-  const liveWindow=current?.bounds
-    ? (imageWindow?.id===current.village.id
-        ? imageWindow.window
-        : imageWindowForBounds(current.bounds))
-    : null;
+  const overviewWindow=useMemo(()=>
+    current?.bounds?imageWindowForBounds(current.bounds):null,
+    [current?.village.id,current?.bounds]);
+  const selectedDetail=detailWindow?.id===current?.village.id?detailWindow.window:null;
+  const showDetail=Boolean(selectedDetail&&detailCovered&&detailRendered);
   const showingSaved=mapMode==='saved'&&savedMap!==null;
   const karamPath=current?.measurementTilePath??lazyKaramPath;
   const lengthTiles=current?.available&&showKaram&&!showingSaved?karamPath:null;
@@ -129,9 +134,11 @@ export default function App() {
     karamController.current?.abort();
     if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
     cameraRefreshTimer.current=null;
+    imageRequestGeneration.current++;
     pendingCameraAction.current=false;
+    setDetailWindow(null);setDetailCovered(false);setDetailRendered(false);
     setLazyKaramPath(null);
-    setSelected(village);setImageWindow(null);setMetadata(null);setParcel(null);setMatches([]);setKhasra('');
+    setSelected(village);setMetadata(null);setParcel(null);setMatches([]);setKhasra('');
     setShowKaram(false);setSavedMap(null);setSavedSelection(null);setMapMode('live');setRendered(false);
     setMapStatus('loading');setAttempt(x=>x+1);setScreen('map');
   },[]);
@@ -181,6 +188,7 @@ export default function App() {
 
   useEffect(()=>()=>{lookupController.current?.abort();karamController.current?.abort();
     if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
+    imageRequestGeneration.current++;
   },[]);
 
   function selectParcel(found:LiveParcel,openDetails=false) {
@@ -306,20 +314,30 @@ export default function App() {
             touchRotate={false} touchPitch={false}
             onPress={e=>{const ll=e.nativeEvent.lngLat;if(Array.isArray(ll)&&ll.length===2)
               void findAt(ll[0],ll[1]);}}
-            onDidFinishRenderingMapFully={()=>setRendered(true)}
+            onDidFinishRenderingMapFully={()=>{
+              setRendered(true);
+              // A staged native image is not eligible to replace the
+              // overview until the native map reports full rendering.
+              if(selectedDetail&&!detailRendered)setDetailRendered(true);
+            }}
             onRegionWillChange={e=>{
-              // Cancel a pending image refresh as soon as the next gesture
-              // begins. Never let a network request control the camera.
-              if(e.nativeEvent.userInteraction&&cameraRefreshTimer.current!==null){
-                clearTimeout(cameraRefreshTimer.current);
-                cameraRefreshTimer.current=null;
-              }
+              if(!e.nativeEvent.userInteraction)return;
+              if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
+              cameraRefreshTimer.current=null;
+              // Invalidate even an already started download. Its completion
+              // must not replace a newer view or interrupt the next gesture.
+              imageRequestGeneration.current++;
+            }}
+            onRegionIsChanging={e=>{
+              if(!current?.bounds||!selectedDetail)return;
+              const visible=sensibleBounds(e.nativeEvent.bounds);
+              if(!visible)return;
+              const covered=needsDetailImage(current.bounds,visible)&&
+                imageWindowCoversBounds(selectedDetail,visible,.015);
+              setDetailCovered(previous=>previous===covered?previous:covered);
             }}
             onRegionDidChange={e=>{
-              if(!selected||!current?.available||showingSaved)return;
-              // MapLibre also emits region events while source images update.
-              // Only actual gestures (or an explicit Fit/parcel action)
-              // should schedule another image. This prevents refresh loops.
+              if(!selected||!current?.available||!current.bounds||showingSaved)return;
               const intentional=shouldRefreshImageForCameraChange(
                 e.nativeEvent.userInteraction,pendingCameraAction.current);
               pendingCameraAction.current=false;
@@ -327,17 +345,42 @@ export default function App() {
               const visible=sensibleBounds(e.nativeEvent.bounds);
               if(!visible)return;
               if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
+              const generation=++imageRequestGeneration.current;
               const villageId=selected.id;
+              // On zoom-out, show the permanent village image immediately.
+              // Never let a previously zoomed-in rectangle float alone on
+              // an otherwise empty map while the network is loading.
+              if(!needsDetailImage(current.bounds,visible)){
+                setDetailCovered(false);
+                return;
+              }
+              if(selectedDetail&&windowContainsEnough(selectedDetail,visible)){
+                setDetailCovered(true);
+                return;
+              }
+              setDetailCovered(false);
+              const next=imageWindowForBounds(visible,.35);
+              if(!next||!detailImageAllowed(next,current.bounds)||
+                !imageWindowCoversBounds(next,visible,.015))return;
+              const nextUrl=apiBase+imageWindowUrl(villageId,next);
+              const karamUrl=apiBase+imageWindowUrl(villageId,next,true);
+              const includeKaram=showKaram&&Boolean(lengthTiles);
               cameraRefreshTimer.current=setTimeout(()=>{
                 cameraRefreshTimer.current=null;
-                if(chosenId.current!==villageId)return;
-                setImageWindow(previous=>{
-                  if(previous?.id===villageId&&windowContainsEnough(previous.window,visible))
-                    return previous;
-                  const next=imageWindowForBounds(visible,.16);
-                  return next?{id:villageId,window:next}:previous;
-                });
-              },180);
+                // React Native prefetches the *complete* PNG before we hand
+                // a new georeferenced image source to MapLibre. Reject stale
+                // completions; an unavailable detail never hides the overview.
+                void Promise.all([
+                  Image.prefetch(nextUrl),
+                  ...(includeKaram?[Image.prefetch(karamUrl)]:[]),
+                ]).then(loaded=>{
+                  if(!loaded.every(Boolean)||chosenId.current!==villageId||
+                    imageRequestGeneration.current!==generation)return;
+                  setDetailRendered(false);
+                  setDetailWindow({id:villageId,window:next});
+                  setDetailCovered(true);
+                }).catch(()=>{/* Overview stays visible on source failure. */});
+              },300);
             }}
             onDidFailLoadingMap={()=>{
               if(mapMode==='live'&&current.backupMapPath){
@@ -355,19 +398,33 @@ export default function App() {
             }}>
             <Camera ref={camera} initialViewState={initialCameraView}
               minZoom={12} maxZoom={19}/>
-            {!showingSaved&&liveWindow&&
-              <ImageSource id="live-bhunaksha-image"
-                url={apiBase+imageWindowUrl(selected!.id,liveWindow)}
-                coordinates={imageCorners(liveWindow.bounds)}>
-                <Layer id="live-cadastral" type="raster" source="live-bhunaksha-image"
-                  paint={cadastralRasterPaint()}/>
+            {!showingSaved&&overviewWindow&&
+              <ImageSource id="live-bhunaksha-overview"
+                url={apiBase+imageWindowUrl(selected!.id,overviewWindow)}
+                coordinates={imageCorners(overviewWindow.bounds)}>
+                <Layer id="live-cadastral-overview" type="raster" source="live-bhunaksha-overview"
+                  paint={cadastralRasterPaint(showDetail?0:1)}/>
               </ImageSource>}
-            {!showingSaved&&liveWindow&&lengthTiles&&
-              <ImageSource id="live-karam-image"
-                url={apiBase+imageWindowUrl(selected!.id,liveWindow,true)}
-                coordinates={imageCorners(liveWindow.bounds)}>
-                <Layer id="live-karam" type="raster" source="live-karam-image"
-                  paint={cadastralRasterPaint()}/>
+            {!showingSaved&&overviewWindow&&lengthTiles&&
+              <ImageSource id="live-karam-overview"
+                url={apiBase+imageWindowUrl(selected!.id,overviewWindow,true)}
+                coordinates={imageCorners(overviewWindow.bounds)}>
+                <Layer id="live-karam-overview-layer" type="raster" source="live-karam-overview"
+                  paint={cadastralRasterPaint(showDetail?0:1)}/>
+              </ImageSource>}
+            {!showingSaved&&selectedDetail&&
+              <ImageSource key={imageWindowUrl(selected!.id,selectedDetail)} id="live-bhunaksha-detail"
+                url={apiBase+imageWindowUrl(selected!.id,selectedDetail)}
+                coordinates={imageCorners(selectedDetail.bounds)}>
+                <Layer id="live-cadastral-detail" type="raster" source="live-bhunaksha-detail"
+                  paint={cadastralRasterPaint(showDetail?1:0)}/>
+              </ImageSource>}
+            {!showingSaved&&selectedDetail&&lengthTiles&&
+              <ImageSource key={imageWindowUrl(selected!.id,selectedDetail,true)} id="live-karam-detail"
+                url={apiBase+imageWindowUrl(selected!.id,selectedDetail,true)}
+                coordinates={imageCorners(selectedDetail.bounds)}>
+                <Layer id="live-karam-detail-layer" type="raster" source="live-karam-detail"
+                  paint={cadastralRasterPaint(showDetail?1:0)}/>
               </ImageSource>}
             {highlightTiles&&current?.bounds&&
               <RasterSource id="live-highlight" tiles={[apiBase+highlightTiles]}
