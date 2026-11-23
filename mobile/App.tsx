@@ -10,7 +10,7 @@ import { apiBase, readApi } from './api';
 import { VillagePicker } from './VillagePicker';
 import { cadastralRasterPaint } from '../shared/raster-paint';
 import { findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
-import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, imageWindowCoversBounds, needsDetailImage, detailImageAllowed, type LiveImageWindow } from '../shared/map-image';
+import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, imageWindowCoversBounds, needsDetailImage, detailImageAllowed, imageWindowKey, type LiveImageWindow } from '../shared/map-image';
 
 type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner';
 type ParcelTab = 'details' | 'owners' | 'more';
@@ -424,17 +424,21 @@ export default function App() {
                   paint={cadastralRasterPaint(showDetail?0:1)}/>
               </ImageSource>}
             {!showingSaved&&selectedDetail&&
-              <ImageSource key={imageWindowUrl(selected!.id,selectedDetail)} id="live-bhunaksha-detail"
+              <ImageSource key={'live-bhunaksha-detail-'+imageWindowKey(selectedDetail)}
+                id={'live-bhunaksha-detail-'+imageWindowKey(selectedDetail)}
                 url={apiBase+imageWindowUrl(selected!.id,selectedDetail)}
                 coordinates={imageCorners(selectedDetail.bounds)}>
-                <Layer id="live-cadastral-detail" type="raster" source="live-bhunaksha-detail"
+                <Layer id={'live-cadastral-detail-'+imageWindowKey(selectedDetail)}
+                  type="raster" source={'live-bhunaksha-detail-'+imageWindowKey(selectedDetail)}
                   paint={cadastralRasterPaint(showDetail?1:0)}/>
               </ImageSource>}
             {!showingSaved&&selectedDetail&&lengthTiles&&
-              <ImageSource key={imageWindowUrl(selected!.id,selectedDetail,true)} id="live-karam-detail"
+              <ImageSource key={'live-karam-detail-'+imageWindowKey(selectedDetail)}
+                id={'live-karam-detail-'+imageWindowKey(selectedDetail)}
                 url={apiBase+imageWindowUrl(selected!.id,selectedDetail,true)}
                 coordinates={imageCorners(selectedDetail.bounds)}>
-                <Layer id="live-karam-detail-layer" type="raster" source="live-karam-detail"
+                <Layer id={'live-karam-detail-layer-'+imageWindowKey(selectedDetail)}
+                  type="raster" source={'live-karam-detail-'+imageWindowKey(selectedDetail)}
                   paint={cadastralRasterPaint(showDetail?1:0)}/>
               </ImageSource>}
             {highlightTiles&&current?.bounds&&
