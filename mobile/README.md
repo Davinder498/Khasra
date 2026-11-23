@@ -1,3 +1,9 @@
+## Android Uggi-1 zoom source swap regression (issue #31, 2026-11-23)
+
+The prior single mutable MapLibre ImageSource replaced its PNG URL and geographic corners on each gesture. During the asynchronous native request, an old bitmap could be displayed at new geographic coordinates, or an unloaded replacement could blank part of the visible map. The map now mounts **a unique source ID per immutable BBOX and pixel size** and stages the next source **beside the current source** until MapLibre reports the map fully rendered. A new finger gesture drops the pending source without moving the native Camera. Only after rendering completes is the previous image removed. The original live Punjab Bhunaksha WMS remains the source of map labels; the single-image-per-viewport design remains. Native UI acceptance must confirm all of this under repeated pinch/pan, slow networking, Fit map, parcel tap and Karam toggle. Static tests and export do not prove a physical pinch is fixed; do not close #31 without phone/emulator video confirmation.
+
+---
+
 ## Uggi-1 Android camera stability regression test (2026-11-22)
 
 Pinch in/out without pressing Fit, then pan: the camera should stay where the fingers leave it without returning to the earlier zoom. The previous image may briefly scale as the new original Bhunaksha image is loaded, but the camera must not snap back. Turn on Karam and check each annotation appears once and aligns. Verify Fit map and parcel zoom remain working. Camera initialization is fixed to the first permanent Map child, and changing source images must not update it. If snap-back persists, capture native device logs instead of asserting success from CI.
