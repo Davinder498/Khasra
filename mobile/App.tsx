@@ -8,6 +8,7 @@ import { Camera, Map, type CameraRef, type LngLatBounds, type StyleSpecification
 import type { Village, VillageMap, KaramAvailability } from '../shared/villages';
 import { apiBase, readApi } from './api';
 import { VillagePicker } from './VillagePicker';
+import { cadastralRasterPaint } from '../shared/raster-paint';
 import { findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
 
 type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner';
@@ -100,9 +101,9 @@ export default function App() {
     }:{} as StyleSpecification['sources'],
     layers:[
       {id:'canvas',type:'background' as const,paint:{'background-color':'#f9f5e8'}},
-      ...(!showingSaved&&current?.available?[{id:'cadastral',type:'raster' as const,source:'punjab',paint:{'raster-opacity':1}}]:[]),
-      ...(lengthTiles?[{id:'karam',type:'raster' as const,source:'originalLengths',paint:{'raster-opacity':1}}]:[]),
-      ...(highlightTiles?[{id:'selected-plot',type:'raster' as const,source:'highlight',paint:{'raster-opacity':.9}}]:[]),
+      ...(!showingSaved&&current?.available?[{id:'cadastral',type:'raster' as const,source:'punjab',paint:cadastralRasterPaint()}]:[]),
+      ...(lengthTiles?[{id:'karam',type:'raster' as const,source:'originalLengths',paint:cadastralRasterPaint()}]:[]),
+      ...(highlightTiles?[{id:'selected-plot',type:'raster' as const,source:'highlight',paint:cadastralRasterPaint(.9)}]:[]),
       ...(showingSaved?[
         {id:'saved-fill',type:'fill' as const,source:'savedParcels',paint:{'fill-color':'#bdd6a7','fill-opacity':.4}},
         {id:'saved-outline',type:'line' as const,source:'savedParcels',paint:{'line-color':'#387047','line-width':1.4}},

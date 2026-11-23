@@ -1,3 +1,9 @@
+## Double-label visual regression check (2026-11-22)
+
+Use Uggi-1 (GIS 0100702120429880) at the same zoom with Karam labels switched off, then on. After panning or zooming, let the tiles settle and verify there are no ghost copies of black khasra labels or red Karam numbers. Android raster layers now disable cross-fading, but original BhuNaksha values and any legitimate repeated dimensions remain intact. If two labels persist after tiles are still, collect a screenshot, note whether Karam was on/off, and investigate source WMS tile/text label placement before claiming it fixed.
+
+---
+
 ## Automatic original Karam annotation detection (2026-11-22)
 
 After a village's live cadastral map is visibly rendered, Android automatically checks the original Punjab Bhunaksha Karam raster for that *selected* village without delaying map opening. The existing 'Show Karam labels' control appears only when a meaningful source layer sample exists; no button is shown when the source raster is blank. Available Karam annotations are original source imagery, not computed or independently surveyed dimensions. Mobile tests should check the button appears after map loading for an additional source village, overlay toggles on/off, source labels align with cadastral parcel boundaries and remain readable at pinch zoom. Do not treat a missing button as proof that no legal Karam measurements exist.
