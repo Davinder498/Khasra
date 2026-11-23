@@ -28,7 +28,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      # GitHub ubuntu-24.04 provides the Android command-line tools and SDK;
+      # setup-android@v3 still asks sdkmanager for removed legacy "tools".
       - name: Install Android app dependencies
         run: pnpm install --frozen-lockfile
         working-directory: mobile
