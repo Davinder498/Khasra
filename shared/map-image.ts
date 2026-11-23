@@ -74,3 +74,36 @@ export function shouldRefreshImageForCameraChange(
 ): boolean {
   return userInteraction || explicitCameraAction;
 }
+
+/** A detail image is only safe to display while it completely covers the
+ * camera. In particular, never leave a tiny previous detail image visible
+ * when a user zooms out beyond that image's geographic footprint. */
+export function imageWindowCoversBounds(window: LiveImageWindow, raw: unknown, margin=0): boolean {
+  const view=sensibleBounds(raw);
+  if(!view)return false;
+  const [w,s,e,n]=window.bounds;
+  const x=(e-w)*margin,y=(n-s)*margin;
+  return view[0]>=w+x&&view[1]>=s+y&&view[2]<=e-x&&view[3]<=n-y;
+}
+
+/** Whole-village imagery always provides the overview. Only request a sharper
+ * one-image detail after the user has zoomed substantially into the village.
+ * This prevents a viewport-size image becoming a postage stamp on zoom-out. */
+export function needsDetailImage(villageRaw: unknown, viewRaw: unknown): boolean {
+  const village=sensibleBounds(villageRaw),view=sensibleBounds(viewRaw);
+  if(!village||!view)return false;
+  const vw=village[2]-village[0],vh=village[3]-village[1];
+  const ew=view[2]-view[0],eh=view[3]-view[1];
+  const cx=(view[0]+view[2])/2,cy=(view[1]+view[3])/2;
+  return (ew<vw*.65||eh<vh*.65)&&
+    cx>=village[0]&&cx<=village[2]&&cy>=village[1]&&cy<=village[3];
+}
+
+/** Match server-enforced WMS geographic limits before trying to download;
+ * a failed detail request must never replace the permanent overview image. */
+export function detailImageAllowed(window: LiveImageWindow, villageRaw: unknown): boolean {
+  const v=sensibleBounds(villageRaw),b=sensibleBounds(window.bounds);
+  if(!v||!b||b[2]-b[0]>.7||b[3]-b[1]>.7)return false;
+  return !(b[2]<=v[0]||b[0]>=v[2]||b[3]<=v[1]||b[1]>=v[3])&&
+    b[0]>=v[0]-.2&&b[1]>=v[1]-.2&&b[2]<=v[2]+.2&&b[3]<=v[3]+.2;
+}
