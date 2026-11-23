@@ -4,6 +4,7 @@ import {
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { Directory, File, Paths } from 'expo-file-system';
 import { Camera, ImageSource, Layer, Map, RasterSource, type CameraRef, type LngLatBounds, type StyleSpecification } from '@maplibre/maplibre-react-native';
 import type { Village, VillageMap, KaramAvailability } from '../shared/villages';
 import { apiBase, readApi } from './api';
@@ -61,11 +62,16 @@ export default function App() {
   const camera=useRef<CameraRef>(null);
   const cameraRefreshTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const imageRequestGeneration=useRef(0);
-  const nativeImageRequest=useRef<{villageId:string;key:string;started:number}|null>(null);
+  const nativeImageRequest=useRef<{villageId:string;key:string;started:number;downloadedAt?:number}|null>(null);
+  const imageDownloadController=useRef<AbortController|null>(null);
+  const imageRevealTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const cachedImageFiles=useRef<File[]>([]);
   const pendingCameraAction=useRef(false);
   // Keep the whole-village image mounted permanently. A second, fully
   // downloaded image is only shown if it covers the entire live viewport.
-  const [detailWindow,setDetailWindow]=useState<{id:string;window:LiveImageWindow}|null>(null);
+  const [detailWindow,setDetailWindow]=useState<{
+    id:string;window:LiveImageWindow;baseUri:string;karamUri:string|null;
+  }|null>(null);
   const [detailCovered,setDetailCovered]=useState(false);
   const [detailRendered,setDetailRendered]=useState(false);
   // The opt-in flag is used only by Android gesture-test builds; normal
@@ -106,7 +112,8 @@ export default function App() {
   const overviewWindow=useMemo(()=>
     current?.bounds?imageWindowForBounds(current.bounds):null,
     [current?.village.id,current?.bounds]);
-  const selectedDetail=detailWindow&&detailWindow.id===current?.village.id?detailWindow.window:null;
+  const selectedDetailEntry=detailWindow?.id===current?.village.id?detailWindow:null;
+  const selectedDetail=selectedDetailEntry?.window??null;
   const showDetail=Boolean(selectedDetail&&detailCovered&&detailRendered);
   const showingSaved=mapMode==='saved'&&savedMap!==null;
   const karamPath=current?.measurementTilePath??lazyKaramPath;
@@ -139,6 +146,10 @@ export default function App() {
     if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
     cameraRefreshTimer.current=null;
     imageRequestGeneration.current++;
+    imageDownloadController.current?.abort();
+    imageDownloadController.current=null;
+    if(imageRevealTimer.current!==null)clearTimeout(imageRevealTimer.current);
+    imageRevealTimer.current=null;
     nativeImageRequest.current=null;
     pendingCameraAction.current=false;
     setDetailWindow(null);setDetailCovered(false);setDetailRendered(false);
@@ -193,7 +204,10 @@ export default function App() {
 
   useEffect(()=>()=>{lookupController.current?.abort();karamController.current?.abort();
     if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
+    if(imageRevealTimer.current!==null)clearTimeout(imageRevealTimer.current);
+    imageDownloadController.current?.abort();
     imageRequestGeneration.current++;
+    for(const file of cachedImageFiles.current){try{file.delete();}catch{/* OS cache may already be gone. */}}
   },[]);
 
   function selectParcel(found:LiveParcel,openDetails=false) {
@@ -327,21 +341,47 @@ export default function App() {
               if(selectedDetail&&!detailRendered){
                 const key=imageWindowKey(selectedDetail);
                 const request=nativeImageRequest.current;
-                if(!request||request.villageId!==selected?.id||request.key!==key)return;
-                if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
-                  type:'detail_native_rendered',window:key,
-                  elapsed_ms:Date.now()-request.started,
-                }));
-                nativeImageRequest.current=null;
-                setDetailRendered(true);
+                if(!request||request.villageId!==selected?.id||
+                   request.key!==key||!request.downloadedAt)return;
+                // A "fully rendered" event can arrive before MapLibre has
+                // attached a new ImageSource. This was visible as a blank map
+                // in PR #34's first emulator screenshot. The PNG is now a
+                // *complete local file*, and we allow its native decode to
+                // finish before hiding the permanent village overview.
+                const reveal=()=>{
+                  if(nativeImageRequest.current!==request)return;
+                  if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
+                    type:'detail_native_rendered',window:key,
+                    elapsed_ms:Date.now()-request.started,
+                  }));
+                  nativeImageRequest.current=null;
+                  setDetailRendered(true);
+                  while(cachedImageFiles.current.length>8){
+                    const old=cachedImageFiles.current.shift()!;
+                    if(old.uri!==selectedDetailEntry?.baseUri&&old.uri!==selectedDetailEntry?.karamUri)
+                      try{old.delete();}catch{/* Temporary file is managed by the OS. */}
+                  }
+                };
+                const remaining=Math.max(0,250-(Date.now()-request.downloadedAt));
+                if(remaining){
+                  if(imageRevealTimer.current!==null)clearTimeout(imageRevealTimer.current);
+                  imageRevealTimer.current=setTimeout(()=>{
+                    imageRevealTimer.current=null;reveal();
+                  },remaining);
+                }else reveal();
               }
             }}
             onRegionWillChange={e=>{
               if(!e.nativeEvent.userInteraction)return;
               if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
               cameraRefreshTimer.current=null;
-              // Invalidate even an already started download. Its completion
-              // must not replace a newer view or interrupt the next gesture.
+              // The previous image stays visible, but superseded downloads
+              // are cancelled so rapid gestures do not overload Punjab WMS.
+              imageDownloadController.current?.abort();
+              imageDownloadController.current=null;
+              if(imageRevealTimer.current!==null)clearTimeout(imageRevealTimer.current);
+              imageRevealTimer.current=null;
+              nativeImageRequest.current=null;
               imageRequestGeneration.current++;
             }}
             onRegionIsChanging={e=>{
@@ -365,6 +405,8 @@ export default function App() {
               const visible=sensibleBounds(e.nativeEvent.bounds);
               if(!visible)return;
               if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
+              imageDownloadController.current?.abort();
+              imageDownloadController.current=null;
               const generation=++imageRequestGeneration.current;
               const villageId=selected.id;
               // On zoom-out, show the permanent village image immediately.
@@ -387,20 +429,65 @@ export default function App() {
                 cameraRefreshTimer.current=null;
                 if(chosenId.current!==villageId||
                   imageRequestGeneration.current!==generation)return;
-                // Pass the immutable georeferenced image directly to MapLibre.
-                // React Native Image.prefetch used to download the same URL
-                // before MapLibre loaded it, causing an unnecessary serial
-                // network step. Keep the overview until native rendering
-                // confirms the new source is ready.
+                // Download a single original-source PNG into the app's
+                // temporary cache. MapLibre then reads this *local file*
+                // instead of fetching the same remote PNG a second time.
+                // Never hide the overview while a download is incomplete.
                 const key=imageWindowKey(next);
-                nativeImageRequest.current={villageId,key,started:Date.now()};
+                const started=Date.now();
+                const downloadController=new AbortController();
+                imageDownloadController.current=downloadController;
                 if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
-                  type:'image_requested',window:key,delay_ms:Date.now()-gestureEnd,
-                  karam:Boolean(lengthTiles),
+                  type:'image_requested',window:key,delay_ms:started-gestureEnd,
+                  karam:showKaram&&Boolean(lengthTiles),
                 }));
-                setDetailRendered(false);
-                setDetailWindow({id:villageId,window:next});
-                setDetailCovered(true);
+                let base:File|null=null,karam:File|null=null;
+                try{
+                  const folder=new Directory(Paths.cache,'khasra-live-wms');
+                  folder.create({idempotent:true,intermediates:true});
+                  base=new File(folder,villageId+'-'+key+'-'+generation+'-base.png');
+                  if(showKaram&&lengthTiles)
+                    karam=new File(folder,villageId+'-'+key+'-'+generation+'-karam.png');
+                  const results=await Promise.all([
+                    File.downloadFileAsync(apiBase+imageWindowUrl(villageId,next),
+                      base,{signal:downloadController.signal}),
+                    ...(karam?[File.downloadFileAsync(
+                      apiBase+imageWindowUrl(villageId,next,true),
+                      karam,{signal:downloadController.signal})]:[]),
+                  ]);
+                  if(downloadController.signal.aborted||
+                    chosenId.current!==villageId||imageRequestGeneration.current!==generation){
+                    for(const file of results)try{file.delete();}catch{}
+                    return;
+                  }
+                  if(results.some(file=>!file.exists||file.size===null||
+                     file.size<24||file.size>2_000_000))
+                    throw new Error('Incomplete cadastral image.');
+                  if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
+                    type:'image_downloaded',window:key,elapsed_ms:Date.now()-started,
+                  }));
+                  const baseOutput=results[0]!;
+                  const karamOutput=results[1]??null;
+                  cachedImageFiles.current.push(...results);
+                  nativeImageRequest.current={
+                    villageId,key,started,downloadedAt:Date.now(),
+                  };
+                  setDetailRendered(false);
+                  setDetailWindow({
+                    id:villageId,window:next,
+                    baseUri:baseOutput.uri,karamUri:karamOutput?.uri??null,
+                  });
+                  setDetailCovered(true);
+                }catch{
+                  // Keep previously rendered village overview on any WMS,
+                  // cancellation, filesystem or image validation failure.
+                  for(const file of [base,karam]){
+                    if(file?.exists)try{file.delete();}catch{}
+                  }
+                }finally{
+                  if(imageDownloadController.current===downloadController)
+                    imageDownloadController.current=null;
+                }
               },180);
             }}
             onDidFailLoadingMap={()=>{
@@ -436,7 +523,7 @@ export default function App() {
             {!showingSaved&&selectedDetail&&
               <ImageSource key={'live-bhunaksha-detail-'+imageWindowKey(selectedDetail)}
                 id={'live-bhunaksha-detail-'+imageWindowKey(selectedDetail)}
-                url={apiBase+imageWindowUrl(selected!.id,selectedDetail)}
+                url={selectedDetailEntry!.baseUri}
                 coordinates={imageCorners(selectedDetail.bounds)}>
                 <Layer id={'live-cadastral-detail-'+imageWindowKey(selectedDetail)}
                   type="raster" source={'live-bhunaksha-detail-'+imageWindowKey(selectedDetail)}
@@ -445,7 +532,8 @@ export default function App() {
             {!showingSaved&&selectedDetail&&lengthTiles&&
               <ImageSource key={'live-karam-detail-'+imageWindowKey(selectedDetail)}
                 id={'live-karam-detail-'+imageWindowKey(selectedDetail)}
-                url={apiBase+imageWindowUrl(selected!.id,selectedDetail,true)}
+                url={selectedDetailEntry?.karamUri ??
+                  apiBase+imageWindowUrl(selected!.id,selectedDetail,true)}
                 coordinates={imageCorners(selectedDetail.bounds)}>
                 <Layer id={'live-karam-detail-layer-'+imageWindowKey(selectedDetail)}
                   type="raster" source={'live-karam-detail-'+imageWindowKey(selectedDetail)}
