@@ -36,11 +36,31 @@ jobs:
       - name: Generate native Android project
         run: pnpm exec expo prebuild --platform android --clean --no-install
         working-directory: mobile
+      - name: Check gesture test script
+        run: python3 -m py_compile scripts/android-gesture-test.py
       - name: Build a standalone APK with isolated test-only zoom telemetry
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
         working-directory: mobile/android
         env:
           EXPO_PUBLIC_KHASRA_ZOOM_TRACE: '1'
+      - name: Free disk space for emulator after native APK is assembled
+        run: |
+          # The Gradle build cache and NDK are no longer needed once the APK
+          # exists. Without this the emulator fails its >7GB userdata check.
+          rm -rf "$HOME/.gradle/caches" "$HOME/.gradle/daemon"
+          rm -rf mobile/android/app/build/intermediates mobile/android/app/build/generated mobile/android/app/build/tmp
+          sudo rm -rf "$ANDROID_HOME/ndk" "$ANDROID_HOME/cmake"
+          df -h .
+      - name: Enable KVM for native emulator testing
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+          # Emulator 37+ can reject software CPU emulation without this flag.
+          echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
+          ls -l /dev/kvm || true
       - name: Perform real two-finger gestures on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -48,6 +68,8 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_5
+          disk-size: 2048M
+          ram-size: 2048M
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot
           disable-animations: true
           script: |
