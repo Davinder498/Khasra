@@ -4,7 +4,7 @@ import {
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { Camera, ImageSource, Layer, Map, RasterSource, type CameraRef, type LngLatBounds, type MapRef, type StyleSpecification } from '@maplibre/maplibre-react-native';
+import { Camera, ImageSource, Layer, Map, RasterSource, type CameraRef, type LngLatBounds, type StyleSpecification } from '@maplibre/maplibre-react-native';
 import type { Village, VillageMap, KaramAvailability } from '../shared/villages';
 import { apiBase, readApi } from './api';
 import { VillagePicker } from './VillagePicker';
@@ -59,7 +59,8 @@ function InfoRow({label,value}: {label:string;value:string|number|null|undefined
 
 export default function App() {
   const camera=useRef<CameraRef>(null);
-  const mapRef=useRef<MapRef>(null);
+  const cameraRefreshTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const pendingCameraAction=useRef(false);
   const [imageWindow,setImageWindow]=useState<{id:string;window:LiveImageWindow}|null>(null);
   const chosenId=useRef<string|null>(null);
   const lookupController=useRef<AbortController|null>(null);
@@ -86,6 +87,13 @@ export default function App() {
   chosenId.current=selected?.id??null;
   const current=metadata?.village.id===selected?.id?metadata:null;
   const bounds=current?.bounds as LngLatBounds|null;
+  // Camera initialization must not change when the live Bhunaksha image
+  // updates. Otherwise React/MapLibre may reapply the original village view.
+  const initialCameraView=useMemo(()=>
+    current?.bounds?{
+      bounds:current.bounds as LngLatBounds,
+      padding:{top:24,right:24,bottom:50,left:24},
+    }:undefined,[current?.village.id,current?.bounds]);
   const liveWindow=current?.bounds
     ? (imageWindow?.id===current.village.id
         ? imageWindow.window
@@ -119,6 +127,9 @@ export default function App() {
   const openVillage=useCallback((village:Village)=>{
     lookupController.current?.abort();
     karamController.current?.abort();
+    if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
+    cameraRefreshTimer.current=null;
+    pendingCameraAction.current=false;
     setLazyKaramPath(null);
     setSelected(village);setImageWindow(null);setMetadata(null);setParcel(null);setMatches([]);setKhasra('');
     setShowKaram(false);setSavedMap(null);setSavedSelection(null);setMapMode('live');setRendered(false);
@@ -168,14 +179,19 @@ export default function App() {
     return()=>controller.abort();
   },[screen,selected?.id,current?.available,rendered,showingSaved,karamPath]);
 
-  useEffect(()=>()=>{lookupController.current?.abort();karamController.current?.abort();},[]);
+  useEffect(()=>()=>{lookupController.current?.abort();karamController.current?.abort();
+    if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
+  },[]);
 
   function selectParcel(found:LiveParcel,openDetails=false) {
     if(chosenId.current!==found.villageId)return;
     setParcel(found);setParcelTab('details');setLookupStatus('ready');
     setRecent(previous=>[found.khasra,...previous.filter(x=>x!==found.khasra)].slice(0,8));
     if(openDetails)setScreen('parcel');
-    else if(found.bounds&&screen==='map')camera.current?.fitBounds(found.bounds,{padding:{top:80,right:55,bottom:190,left:55},duration:400});
+    else if(found.bounds&&screen==='map'){
+      pendingCameraAction.current=true;
+      camera.current?.fitBounds(found.bounds,{padding:{top:80,right:55,bottom:190,left:55},duration:400});
+    }
   }
   async function findAt(lon:number,lat:number) {
     if(!selected)return;
@@ -291,17 +307,36 @@ export default function App() {
             onPress={e=>{const ll=e.nativeEvent.lngLat;if(Array.isArray(ll)&&ll.length===2)
               void findAt(ll[0],ll[1]);}}
             onDidFinishRenderingMapFully={()=>setRendered(true)}
+            onRegionWillChange={e=>{
+              // Cancel a pending image refresh as soon as the next gesture
+              // begins. Never let a network request control the camera.
+              if(e.nativeEvent.userInteraction&&cameraRefreshTimer.current!==null){
+                clearTimeout(cameraRefreshTimer.current);
+                cameraRefreshTimer.current=null;
+              }
+            }}
             onRegionDidChange={e=>{
               if(!selected||!current?.available||showingSaved)return;
+              // MapLibre also emits region events while source images update.
+              // Only actual gestures (or an explicit Fit/parcel action)
+              // should schedule another image. This prevents refresh loops.
+              const intentional=e.nativeEvent.userInteraction||pendingCameraAction.current;
+              pendingCameraAction.current=false;
+              if(!intentional)return;
               const visible=sensibleBounds(e.nativeEvent.bounds);
               if(!visible)return;
-              const next=imageWindowForBounds(visible,.16);
-              if(!next)return;
-              setImageWindow(previous=>{
-                if(previous?.id===selected.id&&windowContainsEnough(previous.window,visible))
-                  return previous;
-                return {id:selected.id,window:next};
-              });
+              if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
+              const villageId=selected.id;
+              cameraRefreshTimer.current=setTimeout(()=>{
+                cameraRefreshTimer.current=null;
+                if(chosenId.current!==villageId)return;
+                setImageWindow(previous=>{
+                  if(previous?.id===villageId&&windowContainsEnough(previous.window,visible))
+                    return previous;
+                  const next=imageWindowForBounds(visible,.16);
+                  return next?{id:villageId,window:next}:previous;
+                });
+              },180);
             }}
             onDidFailLoadingMap={()=>{
               if(mapMode==='live'&&current.backupMapPath){
@@ -317,6 +352,8 @@ export default function App() {
                 });
               }else{setMapError('Could not render the cadastral map.');setMapStatus('error');}
             }}>
+            <Camera ref={camera} initialViewState={initialCameraView}
+              minZoom={12} maxZoom={19}/>
             {!showingSaved&&liveWindow&&
               <ImageSource id="live-bhunaksha-image"
                 url={apiBase+imageWindowUrl(selected!.id,liveWindow)}
@@ -337,9 +374,7 @@ export default function App() {
                 <Layer id="selected-plot" type="raster" source="live-highlight"
                   paint={cadastralRasterPaint(.9)}/>
               </RasterSource>}
-            <Camera ref={camera} initialViewState={{
-              bounds, padding:{top:24,right:24,bottom:50,left:24},
-            }} minZoom={12} maxZoom={19}/>
+
           </Map>}
         {(mapStatus==='loading'||(mapStatus==='ready'&&!rendered))&&
           <View style={styles.mapOverlay}><ActivityIndicator size="large" color={GREEN}/>
@@ -359,9 +394,12 @@ export default function App() {
             <Text style={[styles.pillText,showKaram&&styles.pillActiveText]}>
               {showKaram?'✓ Karam labels':'Show Karam labels'}</Text>
           </Pressable>}
-          <Pressable style={styles.pill} onPress={()=>camera.current?.fitBounds(bounds!,{
-            padding:{top:24,right:24,bottom:55,left:24},duration:350,
-          })}><Text style={styles.pillText}>Fit map</Text></Pressable>
+          <Pressable style={styles.pill} onPress={()=>{
+            pendingCameraAction.current=true;
+            camera.current?.fitBounds(bounds!,{
+              padding:{top:24,right:24,bottom:55,left:24},duration:350,
+            });
+          }}><Text style={styles.pillText}>Fit map</Text></Pressable>
         </View>}
         {rendered&&mapStatus==='ready'&&<View style={styles.selectionPanel}>
           {showingSaved?<View>
