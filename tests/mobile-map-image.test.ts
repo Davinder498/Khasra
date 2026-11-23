@@ -73,7 +73,7 @@ describe('single WMS image used for an Android camera viewport',()=>{
   it('loads detail images once through native MapLibre without serial React Native prefetch',()=>{
     const source=readFileSync(new URL('../mobile/App.tsx',import.meta.url),'utf8');
     // A network image must go straight into MapLibre's georeferenced source.
-    expect(source).not.toMatch(/\\bImage\\.prefetch\\s*\\(/);
+    expect(source).not.toMatch(/\bImage\.prefetch\s*\(/);
     expect(source).toContain('onDidFinishRenderingFrameFully');
     expect(source).toContain('nativeImageRequest.current');
     expect(source).toContain("type:'image_requested'");
