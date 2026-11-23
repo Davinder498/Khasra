@@ -1,0 +1,49 @@
+name: One-time hosted single-map-image endpoint smoke
+on:
+  push:
+    branches: [probe/double-label-wms]
+    paths: ['.github/workflows/viewport-hosted-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test hosted live single-image and Karam label requests
+        run: |
+          node --input-type=module <<'EOF'
+          const base='https://khasra.netlify.app';
+          const id='c3cd5d26-11d6-405f-9d76-0e405dca5fee';
+          const q=new URLSearchParams({
+            village:id,west:'75.410000',south:'31.210000',east:'75.420000',
+            north:'31.220000',width:'512',height:'512',
+          });
+          for(const overlay of [false,true]){
+            const url=base+'/api/punjab/village-image?'+q+(overlay?'&overlay=length-krm':'');
+            let successful=false;
+            for(let attempt=1;attempt<=8;attempt++){
+              const start=performance.now();
+              const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(27000),cache:'no-store'});
+              const b=new Uint8Array(await r.arrayBuffer());
+              const good=r.status===200&&r.headers.get('content-type')?.startsWith('image/png')&&
+                b.length>24&&[137,80,78,71,13,10,26,10].every((x,i)=>b[i]===x)&&
+                new DataView(b.buffer,b.byteOffset,b.byteLength).getUint32(16)===512&&
+                new DataView(b.buffer,b.byteOffset,b.byteLength).getUint32(20)===512;
+              console.log('HOSTED_VIEWPORT',JSON.stringify({
+                layer:overlay?'Karam':'Cadastral',attempt,http:r.status,bytes:b.length,
+                imageValidated:Boolean(good),milliseconds:Math.round(performance.now()-start)
+              }));
+              if(good){successful=true;break;}
+              if(attempt<8)await new Promise(resolve=>setTimeout(resolve,5000));
+            }
+            if(!successful)throw new Error('Hosted live viewport source not deployed or invalid');
+          }
+          const attack=await fetch(base+'/api/punjab/village-image?'+q+'&gis_code=arbitrary');
+          if(attack.status!==400)throw new Error('Caller-controlled GIS code must be rejected');
+          console.log('HOSTED_SAFETY',JSON.stringify({fakeGisRejected:true,status:attack.status}));
+          EOF
