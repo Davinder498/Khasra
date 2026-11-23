@@ -353,7 +353,8 @@ export default function App() {
                 const active=imageWindow?.id===villageId?imageWindow.window:liveWindow;
                 if(active&&windowContainsEnough(active,visible))return;
                 const next=imageWindowForBounds(visible,.35);
-                if(next)setPendingImageWindow(previous=>
+                if(!next||active&&imageWindowKey(active)===imageWindowKey(next))return;
+                setPendingImageWindow(previous=>
                   previous?.id===villageId&&imageWindowKey(previous.window)===imageWindowKey(next)
                     ? previous : {id:villageId,window:next});
 
@@ -375,44 +376,28 @@ export default function App() {
             }}>
             <Camera ref={camera} initialViewState={initialCameraView}
               minZoom={12} maxZoom={19}/>
-            {!showingSaved&&liveWindow&&
-              <ImageSource key={'base-'+imageWindowKey(liveWindow)}
-                id={'base-'+imageWindowKey(liveWindow)}
-                url={apiBase+imageWindowUrl(selected!.id,liveWindow)}
-                coordinates={imageCorners(liveWindow.bounds)}>
-                <Layer id={'base-layer-'+imageWindowKey(liveWindow)}
-                  type="raster" source={'base-'+imageWindowKey(liveWindow)}
-                  paint={cadastralRasterPaint()}/>
-              </ImageSource>}
-            {!showingSaved&&liveWindow&&lengthTiles&&
-              <ImageSource key={'karam-'+imageWindowKey(liveWindow)}
-                id={'karam-'+imageWindowKey(liveWindow)}
-                url={apiBase+imageWindowUrl(selected!.id,liveWindow,true)}
-                coordinates={imageCorners(liveWindow.bounds)}>
-                <Layer id={'karam-layer-'+imageWindowKey(liveWindow)}
-                  type="raster" source={'karam-'+imageWindowKey(liveWindow)}
-                  paint={cadastralRasterPaint()}/>
-              </ImageSource>}
-            {/* The next WMS is an independent, immutable native source.
-                Never bind pixels fetched for a previous BBOX to new corners. */}
-            {!showingSaved&&nextImageWindow&&
-              <ImageSource key={'base-'+imageWindowKey(nextImageWindow)}
-                id={'base-'+imageWindowKey(nextImageWindow)}
-                url={apiBase+imageWindowUrl(selected!.id,nextImageWindow)}
-                coordinates={imageCorners(nextImageWindow.bounds)}>
-                <Layer id={'base-layer-'+imageWindowKey(nextImageWindow)}
-                  type="raster" source={'base-'+imageWindowKey(nextImageWindow)}
-                  paint={cadastralRasterPaint()}/>
-              </ImageSource>}
-            {!showingSaved&&nextImageWindow&&lengthTiles&&
-              <ImageSource key={'karam-'+imageWindowKey(nextImageWindow)}
-                id={'karam-'+imageWindowKey(nextImageWindow)}
-                url={apiBase+imageWindowUrl(selected!.id,nextImageWindow,true)}
-                coordinates={imageCorners(nextImageWindow.bounds)}>
-                <Layer id={'karam-layer-'+imageWindowKey(nextImageWindow)}
-                  type="raster" source={'karam-'+imageWindowKey(nextImageWindow)}
-                  paint={cadastralRasterPaint()}/>
-              </ImageSource>}
+            {/* Source instances are reconciled by immutable BBOX identity;
+                 the pending bitmap stays a separate source until it is ready. */}
+            {!showingSaved&&[liveWindow,nextImageWindow]
+              .filter((item):item is LiveImageWindow=>item!==null)
+              .flatMap(item=>[
+                <ImageSource key={'base-'+imageWindowKey(item)}
+                  id={'base-'+imageWindowKey(item)}
+                  url={apiBase+imageWindowUrl(selected!.id,item)}
+                  coordinates={imageCorners(item.bounds)}>
+                  <Layer id={'base-layer-'+imageWindowKey(item)}
+                    type="raster" source={'base-'+imageWindowKey(item)}
+                    paint={cadastralRasterPaint()}/>
+                </ImageSource>,
+                ...(lengthTiles?[<ImageSource key={'karam-'+imageWindowKey(item)}
+                  id={'karam-'+imageWindowKey(item)}
+                  url={apiBase+imageWindowUrl(selected!.id,item,true)}
+                  coordinates={imageCorners(item.bounds)}>
+                  <Layer id={'karam-layer-'+imageWindowKey(item)}
+                    type="raster" source={'karam-'+imageWindowKey(item)}
+                    paint={cadastralRasterPaint()}/>
+                </ImageSource>]:[]),
+              ])}
             {highlightTiles&&current?.bounds&&
               <RasterSource id="live-highlight" tiles={[apiBase+highlightTiles]}
                 tileSize={256} minzoom={12} maxzoom={19}>
