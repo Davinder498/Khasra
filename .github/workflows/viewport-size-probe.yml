@@ -1,0 +1,41 @@
+name: One-time live Bhunaksha viewport image size check
+on:
+  push:
+    branches: [probe/double-label-wms]
+    paths: ['.github/workflows/viewport-size-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check two original Uggi-1 images for viewport drawing size
+        run: |
+          python - <<'PY'
+          import urllib.request,urllib.parse,struct,json,time
+          root='https://gisbhunaksha.punjab.gov.in/WMS?'
+          gis='0100702120429880'
+          box='75.400,31.200,75.451,31.231'
+          for layer in ['VILLAGE_MAP','OVERLAY_LAYER']:
+            p={'SERVICE':'WMS','VERSION':'1.1.1','REQUEST':'GetMap','FORMAT':'image/png',
+              'TRANSPARENT':'true','LAYERS':layer,'STYLES':layer,
+              'state':'03','gis_code':gis,'SRS':'EPSG:4326','BBOX':box,
+              'WIDTH':'1024','HEIGHT':'640'}
+            if layer=='OVERLAY_LAYER':p['overlay_codes']='c8JskKkQTvyWcMpKwtkg0Q,'
+            req=urllib.request.Request(root+urllib.parse.urlencode(p),
+              headers={'Accept':'image/png','User-Agent':'Khasra-single-viewport-compatibility'})
+            start=time.monotonic()
+            with urllib.request.urlopen(req,timeout=24) as r:
+              content=r.read(2000001)
+              status=r.status
+              typ=r.headers.get_content_type()
+            good=content[:8]==bytes([137,80,78,71,13,10,26,10])
+            width,height=struct.unpack('>II',content[16:24]) if good else (0,0)
+            result={'layer':layer,'http':status,'type':typ,'bytes':len(content),
+              'png':good,'width':width,'height':height,'seconds':round(time.monotonic()-start,2)}
+            print('VIEWPORT_SOURCE',json.dumps(result))
+            assert status==200 and typ=='image/png' and good and width==1024 and height==640 and len(content)<=2000000
+            time.sleep(.6)
+          PY
