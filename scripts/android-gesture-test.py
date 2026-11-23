@@ -118,7 +118,7 @@ def run():
     tap_text("Search Bhunaksha village",timeout=25)
     adb("shell","input","text","Uggi")
     # Select the intended first numbered map section (not a similarly named village).
-    tap_text("Uggi 1",timeout=50)
+    tap_text("Uggi-1",timeout=50)
     tap_text("Fit map",timeout=70)
     snapshot("00-map-loaded")
     bounds=adb("shell","wm","size")
