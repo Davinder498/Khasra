@@ -5,7 +5,10 @@ on:
       - 'mobile/App.tsx'
       - 'mobile/app.json'
       - 'shared/map-image.ts'
-      - 'scripts/android-gesture-test.py'
+      - 'mobile/uitest/**'
+      - 'scripts/prepare-android-zoom-tests.mjs'
+      - 'scripts/verify-android-zoom-trace.mjs'
+      - 'scripts/test-android-zoom.ps1'
       - '.github/workflows/android-gesture.yml'
   workflow_dispatch:
 permissions:
@@ -28,40 +31,36 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      # GitHub ubuntu-24.04 provides the Android command-line tools and SDK;
-      # setup-android@v3 still asks sdkmanager for removed legacy "tools".
       - name: Install Android app dependencies
         run: pnpm install --frozen-lockfile
         working-directory: mobile
-      - name: Generate native Android project
+      - name: Generate a clean native Android project
         run: pnpm exec expo prebuild --platform android --clean --no-install
         working-directory: mobile
-      - name: Check gesture test script
-        run: python3 -m py_compile scripts/android-gesture-test.py
-      - name: Build a standalone APK with isolated test-only zoom telemetry
-        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+      - name: Add AndroidX genuine two-finger gesture test
+        run: node scripts/prepare-android-zoom-tests.mjs
+      - name: Verify camera-trace assertions reject snap-back
+        run: node scripts/verify-android-zoom-trace.mjs --self-test
+      - name: Build standalone Android release and matching instrumentation APK
+        run: ./gradlew :app:assembleRelease :app:assembleAndroidTest --no-daemon --stacktrace
         working-directory: mobile/android
         env:
           EXPO_PUBLIC_KHASRA_ZOOM_TRACE: '1'
-      - name: Free disk space for emulator after native APK is assembled
+      - name: Free disk space for Android emulator
         run: |
-          # The Gradle build cache and NDK are no longer needed once the APK
-          # exists. Without this the emulator fails its >7GB userdata check.
           rm -rf "$HOME/.gradle/caches" "$HOME/.gradle/daemon"
           rm -rf mobile/android/app/build/intermediates mobile/android/app/build/generated mobile/android/app/build/tmp
           sudo rm -rf "$ANDROID_HOME/ndk" "$ANDROID_HOME/cmake"
           df -h .
-      - name: Enable KVM for native emulator testing
+      - name: Enable KVM for Android emulator
         run: |
           if [ -e /dev/kvm ]; then
             echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
             sudo udevadm control --reload-rules
             sudo udevadm trigger --name-match=kvm
           fi
-          # Emulator 37+ can reject software CPU emulation without this flag.
           echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
-          ls -l /dev/kvm || true
-      - name: Perform real two-finger gestures on Android emulator
+      - name: Test real two-pointer pinch gestures on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -73,9 +72,27 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot
           disable-animations: true
           script: |
+            mkdir -p android-gesture-evidence/screenshots
             adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
-            python3 scripts/android-gesture-test.py
-      - name: Preserve screenshots, camera trace and failure evidence
+            TEST_APK=$(find mobile/android/app/build/outputs/apk/androidTest -name '*androidTest.apk' | head -n 1)
+            test -n "$TEST_APK"
+            adb install -r "$TEST_APK"
+            adb logcat -c
+            adb shell am instrument -w -r com.khasra.mobile.test/androidx.test.runner.AndroidJUnitRunner > android-gesture-evidence/instrumentation.txt
+            TEST_STATUS=$?
+            cat android-gesture-evidence/instrumentation.txt
+            adb pull /sdcard/Android/data/com.khasra.mobile/files/khasra-zoom-evidence/. android-gesture-evidence/screenshots/ || true
+            adb logcat -d -v epoch -s ReactNativeJS KhasraZoomUITest > android-gesture-evidence/logcat.txt || true
+            if [ "$TEST_STATUS" -ne 0 ]; then
+              echo "Android instrumentation returned nonzero exit status."
+              exit 1
+            fi
+            if ! grep -Eq 'OK \(1 test\)' android-gesture-evidence/instrumentation.txt; then
+              echo "Android instrumentation did not complete successfully."
+              exit 1
+            fi
+            node scripts/verify-android-zoom-trace.mjs android-gesture-evidence/logcat.txt android-gesture-evidence/report.json
+      - name: Preserve screenshots, instrument results and camera events
         if: always()
         uses: actions/upload-artifact@v4
         with:

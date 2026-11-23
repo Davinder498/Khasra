@@ -449,6 +449,15 @@ export default function App() {
               </RasterSource>}
 
           </Map>}
+        {/* A test-only accessibility target spans the map. It does not
+            receive touches, so UIAutomator's real two-finger events reach
+            the native MapLibre view below. Production UI is unchanged. */}
+        {zoomTrace&&mapStatus==='ready'&&rendered&&
+          <View collapsable={false} pointerEvents="none" accessible
+            importantForAccessibility="yes"
+            accessibilityLabel="Khasra zoom test target"
+            testID="khasra-zoom-test-target"
+            style={StyleSheet.absoluteFill}/>}
         {(mapStatus==='loading'||(mapStatus==='ready'&&!rendered))&&
           <View style={styles.mapOverlay}><ActivityIndicator size="large" color={GREEN}/>
             <Text style={styles.overlayText}>Loading {mapMode==='saved'?'saved':'live BhuNaksha'} cadastral map…</Text></View>}
