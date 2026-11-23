@@ -1,0 +1,50 @@
+name: One-time hosted automatic Karam availability smoke
+on:
+  push:
+    branches: [probe/sadhpur-karam-layer]
+    paths: ['.github/workflows/probe-auto-karam-hosted.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check new live Karam detection in production
+        run: |
+          node --input-type=module <<'EOF'
+          const base='https://khasra.netlify.app';
+          const cases=[
+            {name:'Sadhpur',id:'5b349b24-e40c-46eb-8e19-533a505e3d31',expected:true},
+            {name:'Uggi-1 (previously unchecked)',id:'c3cd5d26-11d6-405f-9d76-0e405dca5fee'},
+            {name:'Uggi-2 (no geographic map)',id:'2c67c346-88db-409e-a166-a8d620a36000',expected:false},
+          ];
+          for(const item of cases){
+            let pass=false;
+            for(let attempt=1;attempt<=8;attempt++){
+              const response=await fetch(base+'/api/villages/karam?village='+item.id,{
+                redirect:'error',signal:AbortSignal.timeout(25000)});
+              let payload;try{payload=await response.json()}catch{payload={};}
+              if(response.status===200&&typeof payload.available==='boolean'&&
+                payload.available===Boolean(payload.measurementTilePath)&&
+                (item.expected===undefined||payload.available===item.expected)){
+                console.log('HOSTED_KARAM_AUTO',JSON.stringify({
+                  name:item.name,status:response.status,available:payload.available,
+                  path:payload.measurementTilePath,attempt}));
+                if(payload.available){
+                  if(!payload.measurementTilePath.startsWith('/api/punjab/village-tiles?village='+item.id))
+                    throw new Error('Wrong village identity in Karam tile URL');
+                }
+                pass=true;break;
+              }
+              console.log('HOSTED_KARAM_RETRY',JSON.stringify({name:item.name,attempt,status:response.status,
+                available:payload.available}));
+              if(attempt<8)await new Promise(ok=>setTimeout(ok,5000));
+            }
+            if(!pass)throw new Error('Failed after source/deployment retries: '+item.name);
+          }
+          EOF
