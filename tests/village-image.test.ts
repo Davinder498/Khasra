@@ -80,7 +80,7 @@ describe('single selected-village live WMS viewport',()=>{
     expect(calls.mock.calls.some(([u])=>String(u).includes('/WMS'))).toBe(false);
   });
   it('fails closed when the source image content is not a real correctly-sized PNG',async()=>{
-    const original=calls.getMockImplementation()!;
+    const original=calls.getMockImplementation() as (input:string|URL,init?:RequestInit)=>Promise<Response>;
     calls.mockImplementation(async(input:string|URL,init?:RequestInit)=>{
       if(new URL(String(input)).pathname==='/WMS')return png(256,256);
       return original(input,init);
@@ -88,7 +88,7 @@ describe('single selected-village live WMS viewport',()=>{
     expect((await handler(request(path))).status).toBe(502);
   });
   it('does not classify a source outage as missing village data',async()=>{
-    const original=calls.getMockImplementation()!;
+    const original=calls.getMockImplementation() as (input:string|URL,init?:RequestInit)=>Promise<Response>;
     calls.mockImplementation(async(input:string|URL,init?:RequestInit)=>{
       if(new URL(String(input)).pathname==='/WMS')return new Response('unavailable',{status:503});
       return original(input,init);
