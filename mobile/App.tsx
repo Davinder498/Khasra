@@ -67,6 +67,9 @@ export default function App() {
   const [detailWindow,setDetailWindow]=useState<{id:string;window:LiveImageWindow}|null>(null);
   const [detailCovered,setDetailCovered]=useState(false);
   const [detailRendered,setDetailRendered]=useState(false);
+  // The opt-in flag is used only by Android gesture-test builds; normal
+  // production releases do not log cadastral map interaction.
+  const zoomTrace=process.env.EXPO_PUBLIC_KHASRA_ZOOM_TRACE==='1';
   const chosenId=useRef<string|null>(null);
   const lookupController=useRef<AbortController|null>(null);
   const karamController=useRef<AbortController|null>(null);
@@ -318,7 +321,10 @@ export default function App() {
               setRendered(true);
               // A staged native image is not eligible to replace the
               // overview until the native map reports full rendering.
-              if(selectedDetail&&!detailRendered)setDetailRendered(true);
+              if(selectedDetail&&!detailRendered){
+                if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({type:'detail_native_rendered'}));
+                setDetailRendered(true);
+              }
             }}
             onRegionWillChange={e=>{
               if(!e.nativeEvent.userInteraction)return;
@@ -337,6 +343,10 @@ export default function App() {
               setDetailCovered(previous=>previous===covered?previous:covered);
             }}
             onRegionDidChange={e=>{
+              if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
+                type:'camera',zoom:e.nativeEvent.zoom,
+                userInteraction:e.nativeEvent.userInteraction,
+              }));
               if(!selected||!current?.available||!current.bounds||showingSaved)return;
               const intentional=shouldRefreshImageForCameraChange(
                 e.nativeEvent.userInteraction,pendingCameraAction.current);
@@ -376,6 +386,7 @@ export default function App() {
                 ]).then(loaded=>{
                   if(!loaded.every(Boolean)||chosenId.current!==villageId||
                     imageRequestGeneration.current!==generation)return;
+                  if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({type:'image_staged'}));
                   setDetailRendered(false);
                   setDetailWindow({id:villageId,window:next});
                   setDetailCovered(true);
