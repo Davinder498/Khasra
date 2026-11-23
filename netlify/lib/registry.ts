@@ -3,6 +3,17 @@ import { cleanBhunakshaName } from '../../shared/villages';
 import type { Bounds, MapStatus, Village, VillageMap } from '../../shared/villages';
 import { hasOnDemandRaster, onDemandBounds } from './punjab-on-demand';
 
+// Source LENGTH_KRM raster has been directly pixel-checked for these GIS IDs.
+// This is image-layer support, not verified numerical/survey measurements.
+const karamSourceEvidence = new Set([
+  '0808904533628011', // Nanoharni, Gurdaspur
+  '0808700200428279', // Chuharpur, Gurdaspur
+  '0201600602337507', // Sadhpur, Amritsar; source test 2026-11-22
+]);
+export function supportsOriginalKaram(gisCode: string): boolean {
+  return karamSourceEvidence.has(gisCode);
+}
+
 export interface VillageRow {
   id: string; name_raw: string; village_code: string; gis_code: string;
   district_code: string; district_name_raw: string; tehsil_code: string; tehsil_name_raw: string;
@@ -73,8 +84,8 @@ export function presentMap(row: VillageRow): VillageMap {
   return {
     village: presentVillage(row), available, bounds: available ? bounds : null,
     tilePath: available ? `/api/punjab/village-tiles?village=${row.id}&z={z}&x={x}&y={y}` : null,
-    // Bounded, source-verified pilot only: Nanoharni LENGTH_KRM raster is nontransparent in WMS 1.1.1.
-    measurementTilePath: available && row.gis_code === '0808904533628011'
+    // Exact live source overlays with pixel-checked source evidence.
+    measurementTilePath: available && supportsOriginalKaram(row.gis_code)
       ? `/api/punjab/village-tiles?village=${row.id}&z={z}&x={x}&y={y}&overlay=length-krm`
       : null,
     // Saved backup remains closed at the API until source republication rights are approved.
@@ -154,6 +165,9 @@ export async function onDemandVillageMap(row: DirectoryVillageRow): Promise<Vill
   return {
     ...unavailable,available:true,bounds,
     tilePath:`/api/punjab/village-tiles?village=${row.id}&z={z}&x={x}&y={y}`,
+    measurementTilePath: supportsOriginalKaram(row.gis_code)
+      ? `/api/punjab/village-tiles?village=${row.id}&z={z}&x={x}&y={y}&overlay=length-krm`
+      : null,
     notice:'Live cadastral map supplied by Punjab BhuNaksha. Boundaries, area and ownership information are provisional and must be checked against official revenue records.',
   };
 }

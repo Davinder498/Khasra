@@ -4,6 +4,7 @@ import metadata from '../netlify/functions/village-map';
 import tiles from '../netlify/functions/village-tiles';
 import parcelAt from '../netlify/functions/punjab-parcel-at';
 import { validateLiveBounds } from '../netlify/lib/punjab-on-demand';
+import { supportsOriginalKaram } from '../netlify/lib/registry';
 
 const id='7c395cd9-be96-4fd8-8c61-90e2cc5d6051';
 const gis='0808700200428279';
@@ -12,6 +13,9 @@ const directory={id,gis_code:gis,name_raw:'ਚੁਹਡ਼ਪੁਰ-',village_co
   district_name_raw:'ਗੁਰਦਾਸਪੁਰ',tehsil_code:'087',tehsil_name_raw:'ਗੁਰਦਾਸਪੁਰ',
   kanungo_code:'002',kanungo_name_raw:'ਛਾਵਲਾ',patwar_code:'004',patwar_name_raw:'ਜਗਤਪੁਰ ਖੁਰਦ',
   map_status:'unverified'};
+let sourceGis=gis;
+let sourceBounds=b;
+let sourceDirectory:typeof directory=directory;
 let calls:ReturnType<typeof vi.fn>;
 const request=(path:string)=>new Request('http://localhost'+path);
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
@@ -29,17 +33,17 @@ function raster(size:number,dark=true){
 function fakeFetch(input:string|URL,init?:RequestInit){
   const url=new URL(String(input));
   if(url.hostname.endsWith('.supabase.co')){
-    if(url.pathname.endsWith('/village_directory'))return Promise.resolve(json(directory));
+    if(url.pathname.endsWith('/village_directory'))return Promise.resolve(json(sourceDirectory));
     return Promise.resolve(json(null));
   }
   if(url.pathname.endsWith('/rest/MapInfo/getVVVVExtentGeoref')){
     const args=new URLSearchParams(String(init?.body??''));
-    expect(args.get('giscode')).toBe(gis);
+    expect(args.get('giscode')).toBe(sourceGis);
     expect(args.get('srs')).toBe('4326');
-    return Promise.resolve(json({gisCode:gis,xmin:b[0],ymin:b[1],xmax:b[2],ymax:b[3]}));
+    return Promise.resolve(json({gisCode:sourceGis,xmin:sourceBounds[0],ymin:sourceBounds[1],xmax:sourceBounds[2],ymax:sourceBounds[3]}));
   }
   if(url.pathname.endsWith('/WMS')){
-    expect(url.searchParams.get('gis_code')).toBe(gis);
+    expect(url.searchParams.get('gis_code')).toBe(sourceGis);
     expect(url.searchParams.get('SRS')).toBe('EPSG:4326');
     return Promise.resolve(raster(Number(url.searchParams.get('WIDTH'))));
   }
@@ -56,6 +60,9 @@ function fakeFetch(input:string|URL,init?:RequestInit){
 beforeEach(()=>{
   vi.stubEnv('SUPABASE_URL','https://vyszgrzpkdjrdmhizqyr.supabase.co');
   vi.stubEnv('SUPABASE_PUBLISHABLE_KEY','sb_publishable_test');
+  sourceGis=gis;
+  sourceBounds=b;
+  sourceDirectory=directory;
   calls=vi.fn().mockImplementation(fakeFetch);
   vi.stubGlobal('fetch',calls);
 });
@@ -107,9 +114,35 @@ describe('Province-wide live map on demand (not a verified-map publication)',()=
     expect(wms?.searchParams.get('gis_code')).toBe(gis);
     expect(wms?.searchParams.get('WIDTH')).toBe('256');
   });
-  it('never allows unverified source imagery to enable original Karam overlay',async()=>{
+  it('serves original source Karam overlays only for evidenced village GIS IDs',async()=>{
+    expect(supportsOriginalKaram(gis)).toBe(true); // Chuharpur has prior PNG evidence
+    const map=await (await metadata(request('/api/villages/map?village='+id))).json();
+    expect(map.measurementTilePath).toContain('overlay=length-krm');
     const response=await tiles(request('/api/punjab/village-tiles?village='+id+'&z=16&x=46516&y=26607&overlay=length-krm'));
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(200);
+    const wms=calls.mock.calls.map(([url])=>new URL(String(url))).filter(u=>u.pathname==='/WMS').pop();
+    expect(wms?.searchParams.get('LAYERS')).toBe('OVERLAY_LAYER');
+    expect(wms?.searchParams.get('overlay_codes')).toBe('c8JskKkQTvyWcMpKwtkg0Q,');
+    expect(wms?.searchParams.get('gis_code')).toBe(gis);
+  });
+  it('opens source Karam labels for Sadhpur using its exact original GIS identity',async()=>{
+    sourceGis='0201600602337507';
+    sourceBounds=[75.10288183541437,31.663681260351215,75.12452934803908,31.68165645731898];
+    sourceDirectory={...directory,name_raw:'ਸਾਧਪੁਰ',village_code:'37507',gis_code:sourceGis,
+      district_code:'02',district_name_raw:'ਅੰਮ੍ਰਿਤਸਰ',tehsil_code:'016',tehsil_name_raw:'ਅੰਮ੍ਰਿਤਸਰ-1'};
+    const map=await (await metadata(request('/api/villages/map?village='+id))).json();
+    expect(map.available).toBe(true);
+    expect(map.measurementTilePath).toContain('overlay=length-krm');
+    const response=await tiles(request('/api/punjab/village-tiles?village='+id+'&z=16&x=46442&y=26683&overlay=length-krm'));
+    expect(response.status).toBe(200);
+    const wms=calls.mock.calls.map(([url])=>new URL(String(url))).filter(u=>u.pathname==='/WMS').pop();
+    expect(wms?.searchParams.get('gis_code')).toBe(sourceGis);
+    expect(wms?.searchParams.get('LAYERS')).toBe('OVERLAY_LAYER');
+    expect(wms?.searchParams.get('STYLES')).toBe('OVERLAY_LAYER');
+  });
+  it('does not offer original Karam imagery for an untested GIS identity',()=>{
+    expect(supportsOriginalKaram('0201600602337508')).toBe(false);
+    expect(supportsOriginalKaram('')).toBe(false);
   });
   it('rejects any live XYZ tile outside its source geographic extent',async()=>{
     const response=await tiles(request('/api/punjab/village-tiles?village='+id+'&z=16&x=0&y=0'));
