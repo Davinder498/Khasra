@@ -6,5 +6,8 @@ export function cadastralRasterPaint(opacity=1) {
   return {
     'raster-opacity':opacity,
     'raster-fade-duration':0,
+    // The default animated raster-opacity transition briefly shows *both*
+    // overview and detail Khasra text. Swap in a single rendered frame.
+    'raster-opacity-transition':{duration:0,delay:0},
   } as const;
 }
