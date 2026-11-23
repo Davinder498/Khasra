@@ -10,7 +10,7 @@ import { apiBase, readApi } from './api';
 import { VillagePicker } from './VillagePicker';
 import { cadastralRasterPaint } from '../shared/raster-paint';
 import { findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
-import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, type LiveImageWindow } from '../shared/map-image';
+import { imageCorners, imageWindowForBounds, imageWindowKey, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, type LiveImageWindow } from '../shared/map-image';
 
 type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner';
 type ParcelTab = 'details' | 'owners' | 'more';
@@ -61,7 +61,11 @@ export default function App() {
   const camera=useRef<CameraRef>(null);
   const cameraRefreshTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const pendingCameraAction=useRef(false);
+  // Keep the currently rendered georeferenced image mounted until its replacement
+  // has finished rendering. Updating the URL and coordinates on the same native
+  // ImageSource can temporarily display pixels at the wrong geographic position.
   const [imageWindow,setImageWindow]=useState<{id:string;window:LiveImageWindow}|null>(null);
+  const [pendingImageWindow,setPendingImageWindow]=useState<{id:string;window:LiveImageWindow}|null>(null);
   const chosenId=useRef<string|null>(null);
   const lookupController=useRef<AbortController|null>(null);
   const karamController=useRef<AbortController|null>(null);
@@ -99,6 +103,8 @@ export default function App() {
         ? imageWindow.window
         : imageWindowForBounds(current.bounds))
     : null;
+  const nextImageWindow=pendingImageWindow?.id===current?.village.id
+    ? pendingImageWindow.window : null;
   const showingSaved=mapMode==='saved'&&savedMap!==null;
   const karamPath=current?.measurementTilePath??lazyKaramPath;
   const lengthTiles=current?.available&&showKaram&&!showingSaved?karamPath:null;
@@ -129,9 +135,10 @@ export default function App() {
     karamController.current?.abort();
     if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
     cameraRefreshTimer.current=null;
+    setPendingImageWindow(null);
     pendingCameraAction.current=false;
     setLazyKaramPath(null);
-    setSelected(village);setImageWindow(null);setMetadata(null);setParcel(null);setMatches([]);setKhasra('');
+    setSelected(village);setImageWindow(null);setPendingImageWindow(null);setMetadata(null);setParcel(null);setMatches([]);setKhasra('');
     setShowKaram(false);setSavedMap(null);setSavedSelection(null);setMapMode('live');setRendered(false);
     setMapStatus('loading');setAttempt(x=>x+1);setScreen('map');
   },[]);
@@ -306,13 +313,25 @@ export default function App() {
             touchRotate={false} touchPitch={false}
             onPress={e=>{const ll=e.nativeEvent.lngLat;if(Array.isArray(ll)&&ll.length===2)
               void findAt(ll[0],ll[1]);}}
-            onDidFinishRenderingMapFully={()=>setRendered(true)}
+            onDidFinishRenderingMapFully={()=>{
+              setRendered(true);
+              // Native MapLibre only reports a fully rendered map once all
+              // participating sources are loaded. Never replace a usable map
+              // with an unrendered/old WMS response.
+              if(nextImageWindow&&selected?.id===pendingImageWindow?.id){
+                setImageWindow(pendingImageWindow);
+                setPendingImageWindow(null);
+              }
+            }}
             onRegionWillChange={e=>{
               // Cancel a pending image refresh as soon as the next gesture
               // begins. Never let a network request control the camera.
-              if(e.nativeEvent.userInteraction&&cameraRefreshTimer.current!==null){
-                clearTimeout(cameraRefreshTimer.current);
+              if(e.nativeEvent.userInteraction){
+                if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
                 cameraRefreshTimer.current=null;
+                // A user gesture wins over an image replacement still loading.
+                // Keep the known-good active image until the next gesture settles.
+                setPendingImageWindow(null);
               }
             }}
             onRegionDidChange={e=>{
@@ -331,12 +350,13 @@ export default function App() {
               cameraRefreshTimer.current=setTimeout(()=>{
                 cameraRefreshTimer.current=null;
                 if(chosenId.current!==villageId)return;
-                setImageWindow(previous=>{
-                  if(previous?.id===villageId&&windowContainsEnough(previous.window,visible))
-                    return previous;
-                  const next=imageWindowForBounds(visible,.16);
-                  return next?{id:villageId,window:next}:previous;
-                });
+                const active=imageWindow?.id===villageId?imageWindow.window:liveWindow;
+                if(active&&windowContainsEnough(active,visible))return;
+                const next=imageWindowForBounds(visible,.35);
+                if(next)setPendingImageWindow(previous=>
+                  previous?.id===villageId&&imageWindowKey(previous.window)===imageWindowKey(next)
+                    ? previous : {id:villageId,window:next});
+
               },180);
             }}
             onDidFailLoadingMap={()=>{
@@ -356,17 +376,41 @@ export default function App() {
             <Camera ref={camera} initialViewState={initialCameraView}
               minZoom={12} maxZoom={19}/>
             {!showingSaved&&liveWindow&&
-              <ImageSource id="live-bhunaksha-image"
+              <ImageSource key={'base-'+imageWindowKey(liveWindow)}
+                id={'base-'+imageWindowKey(liveWindow)}
                 url={apiBase+imageWindowUrl(selected!.id,liveWindow)}
                 coordinates={imageCorners(liveWindow.bounds)}>
-                <Layer id="live-cadastral" type="raster" source="live-bhunaksha-image"
+                <Layer id={'base-layer-'+imageWindowKey(liveWindow)}
+                  type="raster" source={'base-'+imageWindowKey(liveWindow)}
                   paint={cadastralRasterPaint()}/>
               </ImageSource>}
             {!showingSaved&&liveWindow&&lengthTiles&&
-              <ImageSource id="live-karam-image"
+              <ImageSource key={'karam-'+imageWindowKey(liveWindow)}
+                id={'karam-'+imageWindowKey(liveWindow)}
                 url={apiBase+imageWindowUrl(selected!.id,liveWindow,true)}
                 coordinates={imageCorners(liveWindow.bounds)}>
-                <Layer id="live-karam" type="raster" source="live-karam-image"
+                <Layer id={'karam-layer-'+imageWindowKey(liveWindow)}
+                  type="raster" source={'karam-'+imageWindowKey(liveWindow)}
+                  paint={cadastralRasterPaint()}/>
+              </ImageSource>}
+            {/* The next WMS is an independent, immutable native source.
+                Never bind pixels fetched for a previous BBOX to new corners. */}
+            {!showingSaved&&nextImageWindow&&
+              <ImageSource key={'base-'+imageWindowKey(nextImageWindow)}
+                id={'base-'+imageWindowKey(nextImageWindow)}
+                url={apiBase+imageWindowUrl(selected!.id,nextImageWindow)}
+                coordinates={imageCorners(nextImageWindow.bounds)}>
+                <Layer id={'base-layer-'+imageWindowKey(nextImageWindow)}
+                  type="raster" source={'base-'+imageWindowKey(nextImageWindow)}
+                  paint={cadastralRasterPaint()}/>
+              </ImageSource>}
+            {!showingSaved&&nextImageWindow&&lengthTiles&&
+              <ImageSource key={'karam-'+imageWindowKey(nextImageWindow)}
+                id={'karam-'+imageWindowKey(nextImageWindow)}
+                url={apiBase+imageWindowUrl(selected!.id,nextImageWindow,true)}
+                coordinates={imageCorners(nextImageWindow.bounds)}>
+                <Layer id={'karam-layer-'+imageWindowKey(nextImageWindow)}
+                  type="raster" source={'karam-'+imageWindowKey(nextImageWindow)}
                   paint={cadastralRasterPaint()}/>
               </ImageSource>}
             {highlightTiles&&current?.bounds&&
