@@ -74,3 +74,15 @@ export function shouldRefreshImageForCameraChange(
 ): boolean {
   return userInteraction || explicitCameraAction;
 }
+
+/** Stable native source ID for one immutable WMS bitmap AND its coordinates.
+ * A source ID must change whenever the BBOX or pixel dimensions change.
+ * The map's native bitmap must never inherit a different set of corners. */
+export function imageWindowKey(window:LiveImageWindow):string {
+  const value=[...window.bounds,window.width,window.height].join(',');
+  let hash=2166136261;
+  for(let index=0;index<value.length;index++){
+    hash=Math.imul(hash^value.charCodeAt(index),16777619);
+  }
+  return (hash>>>0).toString(16).padStart(8,'0');
+}
