@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   imageCorners, imageWindowForBounds, imageWindowUrl,
   sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange,
-  imageWindowCoversBounds, needsDetailImage, detailImageAllowed,
+  imageWindowCoversBounds, needsDetailImage, detailImageAllowed, imageWindowKey,
 } from '../shared/map-image';
 
 const village=[75.400,31.200,75.455,31.236] as const;
@@ -55,6 +55,12 @@ describe('single WMS image used for an Android camera viewport',()=>{
     expect(needsDetailImage(village,[75.48,31.25,75.49,31.26])).toBe(false);
     expect(detailImageAllowed(imageWindowForBounds([75.8,31.8,75.9,31.9])!,village)).toBe(false);
     expect(imageWindowCoversBounds(imageWindowForBounds(village)!,village)).toBe(true);
+  });
+  it('allocates a different native map source for each geographic image extent',()=>{
+    const source=imageWindowForBounds([...village],.35)!;
+    expect(imageWindowKey(source)).toBe(imageWindowKey(imageWindowForBounds([...village],.35)!));
+    expect(imageWindowKey(source)).not.toBe(imageWindowKey(imageWindowForBounds([75.401,31.2,75.456,31.236],.35)!));
+    expect(imageWindowKey(source)).not.toBe(imageWindowKey({...source,width:source.width-16}));
   });
   it('refreshes the viewport after enough zoom/pan without reloading every small movement',()=>{
     const image=imageWindowForBounds([...village],.16)!;
