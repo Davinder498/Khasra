@@ -1,0 +1,62 @@
+name: Android live-map pinch UI
+on:
+  pull_request:
+    paths:
+      - 'mobile/App.tsx'
+      - 'mobile/app.json'
+      - 'shared/map-image.ts'
+      - 'scripts/android-gesture-test.py'
+      - '.github/workflows/android-gesture.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-pinch-gestures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android app dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: mobile
+      - name: Generate native Android project
+        run: pnpm exec expo prebuild --platform android --clean --no-install
+        working-directory: mobile
+      - name: Build a standalone APK with isolated test-only zoom telemetry
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+        working-directory: mobile/android
+        env:
+          EXPO_PUBLIC_KHASRA_ZOOM_TRACE: '1'
+      - name: Perform real two-finger gestures on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot
+          disable-animations: true
+          script: |
+            adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
+            python3 scripts/android-gesture-test.py
+      - name: Preserve screenshots, camera trace and failure evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-pinch-evidence
+          path: android-gesture-evidence/
+          if-no-files-found: warn
+          retention-days: 7
