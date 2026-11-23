@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cadastralRasterPaint } from '../mobile/raster-paint';
+import { cadastralRasterPaint } from '../shared/raster-paint';
 
 describe('Android source-drawn cadastral map labels',()=>{
   it('disables tile cross-fades so two WMS zoom images do not ghost labels',()=>{
