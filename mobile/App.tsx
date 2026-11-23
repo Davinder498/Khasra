@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Camera, Map, type CameraRef, type LngLatBounds, type StyleSpecification } from '@maplibre/maplibre-react-native';
-import type { Village, VillageMap } from '../shared/villages';
+import type { Village, VillageMap, KaramAvailability } from '../shared/villages';
 import { apiBase, readApi } from './api';
 import { VillagePicker } from './VillagePicker';
 import { findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
@@ -59,6 +59,7 @@ export default function App() {
   const camera=useRef<CameraRef>(null);
   const chosenId=useRef<string|null>(null);
   const lookupController=useRef<AbortController|null>(null);
+  const karamController=useRef<AbortController|null>(null);
   const [screen,setScreen]=useState<Screen>('home');
   const [selected,setSelected]=useState<Village|null>(null);
   const [metadata,setMetadata]=useState<VillageMap|null>(null);
@@ -67,6 +68,7 @@ export default function App() {
   const [mapError,setMapError]=useState('');
   const [rendered,setRendered]=useState(false);
   const [showKaram,setShowKaram]=useState(false);
+  const [lazyKaramPath,setLazyKaramPath]=useState<string|null>(null);
   const [mapMode,setMapMode]=useState<'live'|'saved'>('live');
   const [savedMap,setSavedMap]=useState<SavedVillageMap|null>(null);
   const [savedSelection,setSavedSelection]=useState<SavedMapFeature['properties']|null>(null);
@@ -81,7 +83,8 @@ export default function App() {
   const current=metadata?.village.id===selected?.id?metadata:null;
   const bounds=current?.bounds as LngLatBounds|null;
   const showingSaved=mapMode==='saved'&&savedMap!==null;
-  const lengthTiles=current?.available&&showKaram&&!showingSaved?current.measurementTilePath:null;
+  const karamPath=current?.measurementTilePath??lazyKaramPath;
+  const lengthTiles=current?.available&&showKaram&&!showingSaved?karamPath:null;
   const highlighted=current?.available&&!showingSaved&&parcel?.villageId===selected?.id?parcel:null;
   const highlightTiles=highlighted
     ? `/api/punjab/parcel-highlight?village=${selected!.id}&plotId=${encodeURIComponent(highlighted.plotId)}&z={z}&x={x}&y={y}`
@@ -111,6 +114,8 @@ export default function App() {
 
   const openVillage=useCallback((village:Village)=>{
     lookupController.current?.abort();
+    karamController.current?.abort();
+    setLazyKaramPath(null);
     setSelected(village);setMetadata(null);setParcel(null);setMatches([]);setKhasra('');
     setShowKaram(false);setSavedMap(null);setSavedSelection(null);setMapMode('live');setRendered(false);
     setMapStatus('loading');setAttempt(x=>x+1);setScreen('map');
@@ -141,7 +146,25 @@ export default function App() {
     return()=>{active=false;controller.abort();clearTimeout(timer);};
   },[selected,attempt]);
 
-  useEffect(()=>()=>lookupController.current?.abort(),[]);
+  // Find original Karam imagery only AFTER MapLibre finishes the base map.
+  // No second source check is allowed to delay map opening or parcel details.
+  useEffect(()=>{
+    if(screen!=='map'||!selected||!current?.available||!rendered||
+      showingSaved||karamPath)return;
+    const controller=new AbortController();
+    karamController.current=controller;
+    const requestedId=selected.id;
+    void readApi<KaramAvailability>(
+      '/api/villages/karam?village='+requestedId,controller.signal,
+    ).then(result=>{
+      if(!controller.signal.aborted&&chosenId.current===requestedId&&
+        result.available&&result.measurementTilePath)
+        setLazyKaramPath(result.measurementTilePath);
+    }).catch(()=>{/* Optional layer errors never break the base map. */});
+    return()=>controller.abort();
+  },[screen,selected?.id,current?.available,rendered,showingSaved,karamPath]);
+
+  useEffect(()=>()=>{lookupController.current?.abort();karamController.current?.abort();},[]);
 
   function selectParcel(found:LiveParcel,openDetails=false) {
     if(chosenId.current!==found.villageId)return;
@@ -295,7 +318,7 @@ export default function App() {
           <Pressable style={styles.mainButton} onPress={()=>setAttempt(n=>n+1)}><Text style={styles.mainButtonText}>Retry live map</Text></Pressable>
         </View>}
         {rendered&&mapStatus==='ready'&&<View style={styles.mapTools}>
-          {!showingSaved&&current?.measurementTilePath&&<Pressable accessibilityRole="button"
+          {!showingSaved&&karamPath&&<Pressable accessibilityRole="button"
             style={[styles.pill,showKaram&&styles.pillActive]} onPress={()=>setShowKaram(v=>!v)}>
             <Text style={[styles.pillText,showKaram&&styles.pillActiveText]}>
               {showKaram?'✓ Karam labels':'Show Karam labels'}</Text>
@@ -389,11 +412,12 @@ export default function App() {
           <InfoRow label="Number of ownership entries" value={parcel.owners.length}/>
         </View>
         <Pressable style={styles.actionCard} onPress={()=>{
-          setShowKaram(true);goToMap();
+          if(karamPath)setShowKaram(true);
+          goToMap();
         }}><Text style={styles.actionEmoji}>📏</Text>
           <View style={{flex:1}}><Text style={styles.actionTitle}>Original Karam annotations</Text>
-            <Text style={styles.actionSub}>{current?.measurementTilePath?
-              'View the original BhuNaksha Karam layer on the map':'Original Karam markings are not available for this village'}</Text></View>
+            <Text style={styles.actionSub}>{karamPath?
+              'View original BhuNaksha Karam labels on the map':'Original Karam markings may not be available for this village'}</Text></View>
           <Text style={styles.chevron}>›</Text></Pressable>
         <Pressable style={styles.secondaryButton} onPress={goToMap}>
           <Text style={styles.secondaryText}>← Show parcel on cadastral map</Text></Pressable>
