@@ -103,7 +103,7 @@ export default function App() {
         ? imageWindow.window
         : imageWindowForBounds(current.bounds))
     : null;
-  const nextImageWindow=pendingImageWindow?.id===current?.village.id
+  const nextImageWindow=pendingImageWindow&&pendingImageWindow.id===current?.village.id
     ? pendingImageWindow.window : null;
   const showingSaved=mapMode==='saved'&&savedMap!==null;
   const karamPath=current?.measurementTilePath??lazyKaramPath;
