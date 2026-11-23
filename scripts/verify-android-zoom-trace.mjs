@@ -17,6 +17,8 @@ export function inspectZoomLog(lines) {
   let starts = new Map();
   let steps = [];
   const errors = [];
+  const imageRequests=[];
+  const imageRendered=[];
   let index = 0;
   for (const line of lines.split(/\r?\n/)) {
     index++;
@@ -24,6 +26,13 @@ export function inspectZoomLog(lines) {
     if (eventMatch) {
       try {
         const value = JSON.parse(eventMatch[1]);
+        if (value.type === 'image_requested' && typeof value.window === 'string') {
+          imageRequests.push({window:value.window,delayMs:value.delay_ms,index});
+        }
+        if (value.type === 'detail_native_rendered' &&
+            typeof value.window === 'string' && Number.isFinite(value.elapsed_ms)) {
+          imageRendered.push({window:value.window,elapsedMs:value.elapsed_ms,index});
+        }
         if (zoomTypes.has(value.type) && Number.isFinite(value.zoom)) {
           latestZoom = value.zoom;
           lastCameraIndex = index;
@@ -81,7 +90,16 @@ export function inspectZoomLog(lines) {
   const zoomOut = steps.filter(r=>r.name.startsWith('out') && r.delta !== null && r.delta < -.1);
   if (!zoomIn.length) errors.push('Two-finger zoom IN did not increase camera zoom.');
   if (!zoomOut.length) errors.push('Two-finger zoom OUT did not decrease camera zoom.');
-  return {passed:errors.length===0,steps,errors,notes:[
+  // Camera gestures passing while no sharper native image has ever rendered
+  // would leave the original UX complaint undetected.
+  if (!imageRequests.length) errors.push('No sharper native map image was requested.');
+  if (!imageRendered.length) errors.push('No sharper native map image finished rendering.');
+  const durations=imageRendered.map(x=>x.elapsedMs).sort((a,b)=>a-b);
+  const medianMs=durations.length?durations[Math.floor(durations.length/2)]:null;
+  return {passed:errors.length===0,steps,errors,
+    imageRefresh:{requested:imageRequests.length,rendered:imageRendered.length,
+      samples:imageRendered,medianMs},
+    notes:[
     'Screenshots require a separate visual review for clipped maps, duplicates and Karam alignment.',
     'A passing camera trace does not independently prove raster image quality.'
   ]};
@@ -100,6 +118,8 @@ function selfTest() {
     lines.push('KhasraZoomUITest: AFTER ' + name);
     lines.push('KhasraZoomUITest: SETTLED ' + name);
   }
+  lines.push('ReactNativeJS: KHASRA_ZOOM_EVENT {"type":"image_requested","window":"aabb","delay_ms":180}');
+  lines.push('ReactNativeJS: KHASRA_ZOOM_EVENT {"type":"detail_native_rendered","window":"aabb","elapsed_ms":650}');
   lines.push('KhasraZoomUITest: COMPLETE');
   const valid = inspectZoomLog(lines.join('\n'));
   if (!valid.passed) throw new Error('Synthetic valid trace failed: ' + valid.errors.join('; '));
@@ -113,6 +133,10 @@ function selfTest() {
   }
   if (inspectZoomLog('KhasraZoomUITest: COMPLETE').passed) {
     throw new Error('Missing actual gestures were incorrectly accepted.');
+  }
+  const missingRendered=inspectZoomLog(lines.filter(x=>!x.includes('detail_native_rendered')).join('\n'));
+  if (missingRendered.passed || !missingRendered.errors.some(x=>x.includes('finished rendering'))) {
+    throw new Error('Missing native image render was incorrectly accepted.');
   }
   console.log('Camera trace parser self-test passed (valid, snap-back, missing gestures).');
 }
