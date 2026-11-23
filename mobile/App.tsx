@@ -8,7 +8,7 @@ import { Camera, Map, type CameraRef, type LngLatBounds, type StyleSpecification
 import type { Village, VillageMap, KaramAvailability } from '../shared/villages';
 import { apiBase, readApi } from './api';
 import { VillagePicker } from './VillagePicker';
-import { cadastralRasterPaint } from './raster-paint';
+import { cadastralRasterPaint } from '../shared/raster-paint';
 import { findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
 
 type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner';
