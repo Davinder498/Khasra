@@ -1,3 +1,9 @@
+## Automatic original Karam annotation detection (2026-11-22)
+
+After a village's live cadastral map is visibly rendered, Android automatically checks the original Punjab Bhunaksha Karam raster for that *selected* village without delaying map opening. The existing 'Show Karam labels' control appears only when a meaningful source layer sample exists; no button is shown when the source raster is blank. Available Karam annotations are original source imagery, not computed or independently surveyed dimensions. Mobile tests should check the button appears after map loading for an additional source village, overlay toggles on/off, source labels align with cadastral parcel boundaries and remain readable at pinch zoom. Do not treat a missing button as proof that no legal Karam measurements exist.
+
+---
+
 ## Sadhpur original Karam overlay (2026-11-22)
 
 After opening Sadhpur (Amritsar, code 37507), the existing 'Show Karam labels' button now displays the original live Bhunaksha LENGTH_KRM annotation image. Nanoharni and Chuharpur also have source-supported Karam imagery. This is a live source-rendered overlay, not independent measured edge lengths or GPS survey data. Test button on/off, readable source numbers at different zooms, correct location against the cadastral map and existing parcel selection on a physical phone. Other villages remain unsupported until source checking; do not fake annotations.

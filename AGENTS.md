@@ -1,3 +1,9 @@
+## Current implementation note — lazy live Karam coverage
+
+Owner approved checking source Karam annotations across Punjab after the live base map loads, not through village-by-village manual allowlists. The optional source check uses a pinned directory GIS identity, exact geographic extent, fixed WMS imagery and a short-lived availability cache. Preserve no initial map delay, strict source validation, the existing UI control, and honesty about non-survey imagery. Do not infer exact numeric edge measurements or complete province-wide coverage from raster pixels. Continue prioritizing live Android over additional backup-import expansion.
+
+---
+
 # Current owner-approved priority — 2026-11-22
 
 **Finish the complete live Punjab BhuNaksha Android experience first.** Every imported village should be selectable and Khasra should attempt its live cadastral map when chosen. Do not call maps “verified” or “not verified” in farmer-facing lists, messages or labels: technical source-check and sampling statuses are internal only and are NOT a government or legal certification. Show “Live map unavailable” for missing/invalid source map data, and clear temporary/connection errors for source failures. Preserve source identity/permissions, exact GIS code, accurate notices and all safety checks.
