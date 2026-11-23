@@ -46,7 +46,7 @@ describe('single selected-village live WMS viewport',()=>{
     expect(response.headers.get('content-type')).toBe('image/png');
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(response.headers.get('Server-Timing')).toMatch(
-      /^lookup;dur=\\d+,wms;dur=\\d+$/,
+      /^lookup;dur=\d+,wms;dur=\d+$/,
     );
     // Non-published villages must not perform the old extra registry read.
     expect(calls.mock.calls.filter(([u])=>
