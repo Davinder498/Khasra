@@ -317,12 +317,15 @@ export default function App() {
             touchRotate={false} touchPitch={false}
             onPress={e=>{const ll=e.nativeEvent.lngLat;if(Array.isArray(ll)&&ll.length===2)
               void findAt(ll[0],ll[1]);}}
-            onDidFinishRenderingMapFully={()=>{
-              setRendered(true);
-              // A staged native image is not eligible to replace the
-              // overview until the native map reports full rendering.
+            onDidFinishRenderingMapFully={()=>setRendered(true)}
+            onDidFinishRenderingFrameFully={()=>{
+              // MapLibre's full-map event may only run for the initial map.
+              // Newly attached ImageSources render additional native frames.
+              // Wait for a fully rendered frame before switching imagery.
               if(selectedDetail&&!detailRendered){
-                if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({type:'detail_native_rendered'}));
+                if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
+                  type:'detail_native_rendered',window:imageWindowKey(selectedDetail),
+                }));
                 setDetailRendered(true);
               }
             }}
@@ -430,7 +433,7 @@ export default function App() {
                 coordinates={imageCorners(selectedDetail.bounds)}>
                 <Layer id={'live-cadastral-detail-'+imageWindowKey(selectedDetail)}
                   type="raster" source={'live-bhunaksha-detail-'+imageWindowKey(selectedDetail)}
-                  paint={cadastralRasterPaint(showDetail?1:0)}/>
+                  paint={cadastralRasterPaint(showDetail?1:.001)}/>
               </ImageSource>}
             {!showingSaved&&selectedDetail&&lengthTiles&&
               <ImageSource key={'live-karam-detail-'+imageWindowKey(selectedDetail)}
@@ -439,7 +442,7 @@ export default function App() {
                 coordinates={imageCorners(selectedDetail.bounds)}>
                 <Layer id={'live-karam-detail-layer-'+imageWindowKey(selectedDetail)}
                   type="raster" source={'live-karam-detail-'+imageWindowKey(selectedDetail)}
-                  paint={cadastralRasterPaint(showDetail?1:0)}/>
+                  paint={cadastralRasterPaint(showDetail?1:.001)}/>
               </ImageSource>}
             {highlightTiles&&current?.bounds&&
               <RasterSource id="live-highlight" tiles={[apiBase+highlightTiles]}
