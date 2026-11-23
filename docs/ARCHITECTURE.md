@@ -1,3 +1,13 @@
+## Native camera independent of Bhunaksha source image updates (2026-11-22)
+
+MapLibre React Native v11 Camera applies initialViewState when it attaches to the map. Prior to this change, the Camera was placed after conditionally inserted image sources and initialViewState was recreated inline on React renders. Such image-source updates could contribute to unexpected native camera re-attachments and resets. The Camera is now the first permanent Map child, and its initial bounds/padding are memoized by village.
+
+The onRegionDidChange handler now queues a new ImageSource window only after a native gesture or an explicitly tracked programmatic Fit/parcel camera movement. Native region events emitted by image-source updates are ignored. Requests wait for the completed gesture plus a short 180 ms debounce; a new user gesture cancels any queued window change. The image remains georeferenced and scales during pinch zoom without triggering a camera command. Existing windowContainsEnough remains as a guard against redundant WMS requests.
+
+No GIS identity, cadastral source, Karam bounds/format, ownership/parcel behavior or private backup/import changes. The real phone must confirm both map responsiveness and no duplicate numbers before this issue can be marked resolved.
+
+---
+
 ## One WMS viewport image instead of multiple independently-labelled tiles (2026-11-22)
 
 Repeated cadastral/khasra numbers and original Karam labels persisted in Android even after disabling cross-fading. The live viewer is changed from separate XYZ WMS requests for each 256px square to `ImageSource` + raster `Layer` in MapLibre React Native v11. A single source image covers the currently visible map extent; after camera movement the image URL and its four geographic corners update, with a modest padded window to avoid refreshing for tiny movements. The map remains pannable/zoomable; original Karam image uses **exactly the same bounds and pixel dimensions** as the cadastral image. Selected-plot highlighted area remains a separate geometry overlay, and emergency saved vector mode is not changed.
