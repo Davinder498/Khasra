@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   imageCorners, imageWindowForBounds, imageWindowUrl,
-  sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange,
+  sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, imageWindowKey,
 } from '../shared/map-image';
 
 const village=[75.400,31.200,75.455,31.236] as const;
@@ -31,6 +31,19 @@ describe('single WMS image used for an Android camera viewport',()=>{
       [75,31,75,32],[75,33,76,32],[0,0,20,20],
       [NaN,31,76,32],[75,31,'NaN',32],
     ])expect(sensibleBounds(item)).toBeNull();
+  });
+  it('never reuses native source IDs across different image extents, dimensions or overlay modes',()=>{
+    const first=imageWindowForBounds([...village],.35)!;
+    const same=imageWindowForBounds([...village],.35)!;
+    const moved=imageWindowForBounds([75.401,31.200,75.456,31.236],.35)!;
+    const changedPixels={...first,width:first.width-16};
+    expect(imageWindowKey(first)).toBe(imageWindowKey(same));
+    expect(imageWindowKey(first)).not.toBe(imageWindowKey(moved));
+    expect(imageWindowKey(first)).not.toBe(imageWindowKey(changedPixels));
+    const sourceId='base-'+imageWindowKey(first);
+    const sourceKey='base-'+imageWindowKey(first);
+    expect(sourceId).toBe(sourceKey);
+    expect(sourceId).not.toBe('karam-'+imageWindowKey(first));
   });
   it('never refreshes the live image just because the map source updated',()=>{
     expect(shouldRefreshImageForCameraChange(false,false)).toBe(false);
