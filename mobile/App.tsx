@@ -4,12 +4,13 @@ import {
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { Camera, Map, type CameraRef, type LngLatBounds, type StyleSpecification } from '@maplibre/maplibre-react-native';
+import { Camera, ImageSource, Layer, Map, RasterSource, type CameraRef, type LngLatBounds, type MapRef, type StyleSpecification } from '@maplibre/maplibre-react-native';
 import type { Village, VillageMap, KaramAvailability } from '../shared/villages';
 import { apiBase, readApi } from './api';
 import { VillagePicker } from './VillagePicker';
 import { cadastralRasterPaint } from '../shared/raster-paint';
 import { findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
+import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, type LiveImageWindow } from '../shared/map-image';
 
 type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner';
 type ParcelTab = 'details' | 'owners' | 'more';
@@ -58,6 +59,8 @@ function InfoRow({label,value}: {label:string;value:string|number|null|undefined
 
 export default function App() {
   const camera=useRef<CameraRef>(null);
+  const mapRef=useRef<MapRef>(null);
+  const [imageWindow,setImageWindow]=useState<{id:string;window:LiveImageWindow}|null>(null);
   const chosenId=useRef<string|null>(null);
   const lookupController=useRef<AbortController|null>(null);
   const karamController=useRef<AbortController|null>(null);
@@ -83,6 +86,11 @@ export default function App() {
   chosenId.current=selected?.id??null;
   const current=metadata?.village.id===selected?.id?metadata:null;
   const bounds=current?.bounds as LngLatBounds|null;
+  const liveWindow=current?.bounds
+    ? (imageWindow?.id===current.village.id
+        ? imageWindow.window
+        : imageWindowForBounds(current.bounds))
+    : null;
   const showingSaved=mapMode==='saved'&&savedMap!==null;
   const karamPath=current?.measurementTilePath??lazyKaramPath;
   const lengthTiles=current?.available&&showKaram&&!showingSaved?karamPath:null;
@@ -92,18 +100,13 @@ export default function App() {
     : null;
   const mapStyle=useMemo<StyleSpecification>(()=>({
     version:8,name:'Kisaan Punjab cadastral map',
-    sources:showingSaved?({
+    // Live Bhunaksha imagery is a single viewport ImageSource, not
+    // independent WMS square tiles that label one parcel multiple times.
+    sources:showingSaved?{
       savedParcels:{type:'geojson',data:savedMap},
-    } as StyleSpecification['sources']):current?.available&&bounds&&current.tilePath?{
-      punjab:{type:'raster' as const,tiles:[`${apiBase}${current.tilePath}`],tileSize:256,minzoom:12,maxzoom:19,bounds,attribution:current.attribution},
-      ...(lengthTiles?{originalLengths:{type:'raster' as const,tiles:[`${apiBase}${lengthTiles}`],tileSize:256,minzoom:12,maxzoom:19,bounds}}:{}),
-      ...(highlightTiles?{highlight:{type:'raster' as const,tiles:[`${apiBase}${highlightTiles}`],tileSize:256,minzoom:12,maxzoom:19,bounds}}:{}),
-    }:{} as StyleSpecification['sources'],
+    } as StyleSpecification['sources']:{} as StyleSpecification['sources'],
     layers:[
       {id:'canvas',type:'background' as const,paint:{'background-color':'#f9f5e8'}},
-      ...(!showingSaved&&current?.available?[{id:'cadastral',type:'raster' as const,source:'punjab',paint:cadastralRasterPaint()}]:[]),
-      ...(lengthTiles?[{id:'karam',type:'raster' as const,source:'originalLengths',paint:cadastralRasterPaint()}]:[]),
-      ...(highlightTiles?[{id:'selected-plot',type:'raster' as const,source:'highlight',paint:cadastralRasterPaint(.9)}]:[]),
       ...(showingSaved?[
         {id:'saved-fill',type:'fill' as const,source:'savedParcels',paint:{'fill-color':'#bdd6a7','fill-opacity':.4}},
         {id:'saved-outline',type:'line' as const,source:'savedParcels',paint:{'line-color':'#387047','line-width':1.4}},
@@ -111,13 +114,13 @@ export default function App() {
           layout:{'text-field':'{khasra}','text-size':11},paint:{'text-color':'#245336'}},
       ]:[]),
     ],
-  }),[bounds,current,lengthTiles,highlightTiles,savedMap,showingSaved]);
+  }),[savedMap,showingSaved]);
 
   const openVillage=useCallback((village:Village)=>{
     lookupController.current?.abort();
     karamController.current?.abort();
     setLazyKaramPath(null);
-    setSelected(village);setMetadata(null);setParcel(null);setMatches([]);setKhasra('');
+    setSelected(village);setImageWindow(null);setMetadata(null);setParcel(null);setMatches([]);setKhasra('');
     setShowKaram(false);setSavedMap(null);setSavedSelection(null);setMapMode('live');setRendered(false);
     setMapStatus('loading');setAttempt(x=>x+1);setScreen('map');
   },[]);
@@ -282,12 +285,24 @@ export default function App() {
       </View>
       <View style={styles.mapArea}>
         {mapStatus==='ready'&&current?.available&&bounds&&
-          <Map key={`${selected!.id}-${attempt}-${mapMode}`} testID="village-map"
+          <Map key={`${selected!.id}-${attempt}-${mapMode}`} testID="village-map" ref={mapRef}
             style={StyleSheet.absoluteFill} mapStyle={mapStyle} dragPan touchZoom doubleTapZoom
             touchRotate={false} touchPitch={false}
             onPress={e=>{const ll=e.nativeEvent.lngLat;if(Array.isArray(ll)&&ll.length===2)
               void findAt(ll[0],ll[1]);}}
             onDidFinishRenderingMapFully={()=>setRendered(true)}
+            onRegionDidChange={e=>{
+              if(!selected||!current?.available||showingSaved)return;
+              const visible=sensibleBounds(e.nativeEvent.bounds);
+              if(!visible)return;
+              const next=imageWindowForBounds(visible,.16);
+              if(!next)return;
+              setImageWindow(previous=>{
+                if(previous?.id===selected.id&&windowContainsEnough(previous.window,visible))
+                  return previous;
+                return {id:selected.id,window:next};
+              });
+            }}
             onDidFailLoadingMap={()=>{
               if(mapMode==='live'&&current.backupMapPath){
                 const expected=selected?.id;setMapStatus('loading');setRendered(false);
@@ -302,6 +317,26 @@ export default function App() {
                 });
               }else{setMapError('Could not render the cadastral map.');setMapStatus('error');}
             }}>
+            {!showingSaved&&liveWindow&&
+              <ImageSource id="live-bhunaksha-image"
+                url={apiBase+imageWindowUrl(selected!.id,liveWindow)}
+                coordinates={imageCorners(liveWindow.bounds)}>
+                <Layer id="live-cadastral" type="raster" source="live-bhunaksha-image"
+                  paint={cadastralRasterPaint()}/>
+              </ImageSource>}
+            {!showingSaved&&liveWindow&&lengthTiles&&
+              <ImageSource id="live-karam-image"
+                url={apiBase+imageWindowUrl(selected!.id,liveWindow,true)}
+                coordinates={imageCorners(liveWindow.bounds)}>
+                <Layer id="live-karam" type="raster" source="live-karam-image"
+                  paint={cadastralRasterPaint()}/>
+              </ImageSource>}
+            {highlightTiles&&current?.bounds&&
+              <RasterSource id="live-highlight" tiles={[apiBase+highlightTiles]}
+                tileSize={256} minzoom={12} maxzoom={19} bounds={current.bounds}>
+                <Layer id="selected-plot" type="raster" source="live-highlight"
+                  paint={cadastralRasterPaint(.9)}/>
+              </RasterSource>}
             <Camera ref={camera} initialViewState={{
               bounds, padding:{top:24,right:24,bottom:50,left:24},
             }} minZoom={12} maxZoom={19}/>
