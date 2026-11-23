@@ -41,11 +41,14 @@ if ($connected -notcontains $Serial) { throw 'The selected device is not authori
 Write-Host 'Connected Android device detected. Running real two-finger Khasra UI test.'
 $deviceArgs = @('-s', $Serial)
 $instrumentationText = ''
+$testStarted = $false
 $logPath = Join-Path $evidence 'logcat.txt'
 $instrumentationPath = Join-Path $evidence 'instrumentation.txt'
 
 try {
   if (-not $SkipBuild) {
+    # Expo's standalone Android release build requires an explicit environment.
+    $env:NODE_ENV = 'production'
     $env:EXPO_PUBLIC_KHASRA_ZOOM_TRACE = '1'
     Push-Location $mobile
     try {
@@ -60,8 +63,20 @@ try {
     $gradle = Join-Path $mobile 'android\gradlew.bat'
     Push-Location (Join-Path $mobile 'android')
     try {
-      & $gradle :app:assembleRelease :app:assembleAndroidTest --no-daemon --stacktrace 2>&1 | Tee-Object -FilePath (Join-Path $evidence 'gradle-build.txt')
-      if ($LASTEXITCODE -ne 0) { throw 'Android APK build failed. See android-gesture-evidence/gradle-build.txt.' }
+      # Windows PowerShell 5.1 treats a Gradle warning written to stderr as
+      # NativeCommandError with Stop preference even when Gradle is still running.
+      # Keep both output streams as normal log text and use the real exit code.
+      $previousPreference = $ErrorActionPreference
+      $ErrorActionPreference = 'Continue'
+      try {
+        & $gradle :app:assembleRelease :app:assembleAndroidTest --no-daemon --stacktrace 2>&1 |
+          ForEach-Object { $_.ToString() } |
+          Tee-Object -FilePath (Join-Path $evidence 'gradle-build.txt')
+        $gradleExit = $LASTEXITCODE
+      } finally {
+        $ErrorActionPreference = $previousPreference
+      }
+      if ($gradleExit -ne 0) { throw 'Android APK build failed. See android-gesture-evidence/gradle-build.txt.' }
     } finally { Pop-Location }
   }
   $releaseApk = Join-Path $mobile 'android\app\build\outputs\apk\release\app-release.apk'
@@ -78,6 +93,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Could not install Android UI test APK.' }
 
   & $adbExe @deviceArgs logcat -c
+  $testStarted = $true
   $instrumentationText = (& $adbExe @deviceArgs shell am instrument -w -r 'com.khasra.mobile.test/androidx.test.runner.AndroidJUnitRunner' 2>&1 | Out-String)
   Set-Content -Path $instrumentationPath -Value $instrumentationText -Encoding UTF8
   Write-Host $instrumentationText
@@ -85,15 +101,19 @@ try {
     throw 'Android pinch instrumentation failed. Device evidence will be collected.'
   }
 } finally {
-  try {
-    $screenDir = Join-Path $evidence 'screenshots'
-    New-Item -ItemType Directory -Force -Path $screenDir | Out-Null
-    & $adbExe @deviceArgs pull '/sdcard/Android/data/com.khasra.mobile/files/khasra-zoom-evidence/.' $screenDir
-  } catch { Write-Warning 'Not all Android screenshots could be collected.' }
-  try {
-    $logs = & $adbExe @deviceArgs logcat -d -v epoch -s ReactNativeJS KhasraZoomUITest 2>&1 | Out-String
-    Set-Content -Path $logPath -Value $logs -Encoding UTF8
-  } catch { Write-Warning 'Android logcat could not be collected.' }
+  # An APK build failure is not an on-device test failure. Do not try pulling
+  # screenshots from a phone that never ran the instrumentation test.
+  if ($testStarted) {
+    try {
+      $screenDir = Join-Path $evidence 'screenshots'
+      New-Item -ItemType Directory -Force -Path $screenDir | Out-Null
+      & $adbExe @deviceArgs pull '/sdcard/Android/data/com.khasra.mobile/files/khasra-zoom-evidence/.' $screenDir
+    } catch { Write-Warning 'Not all Android screenshots could be collected.' }
+    try {
+      $logs = & $adbExe @deviceArgs logcat -d -v epoch -s ReactNativeJS KhasraZoomUITest 2>&1 | Out-String
+      Set-Content -Path $logPath -Value $logs -Encoding UTF8
+    } catch { Write-Warning 'Android logcat could not be collected.' }
+  }
 }
 & node (Join-Path $root 'scripts\verify-android-zoom-trace.mjs') $logPath (Join-Path $evidence 'report.json')
 if ($LASTEXITCODE -ne 0) {
