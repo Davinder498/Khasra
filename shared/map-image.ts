@@ -1,0 +1,67 @@
+import type { Bounds } from './villages';
+
+// Punjab BhuNaksha WMS places text independently in each image request.
+// A single geographic image for the visible map avoids repeated labels from
+// adjacent per-XYZ WMS requests. This is viewing only, not a survey transform.
+export interface LiveImageWindow {
+  bounds: Bounds;
+  width: number;
+  height: number;
+}
+
+export function sensibleBounds(raw: unknown): Bounds | null {
+  let value: unknown[] | null = null;
+  if(Array.isArray(raw)&&raw.length===4)value=raw;
+  else if(Array.isArray(raw)&&raw.length===2&&Array.isArray(raw[0])&&Array.isArray(raw[1]))
+    value=[raw[0][0],raw[0][1],raw[1][0],raw[1][1]];
+  if(!value||value.some(x=>typeof x!=='number'||!Number.isFinite(x)))return null;
+  const [w,s,e,n]=value as number[];
+  if(w>=e||s>=n||w<72||e>80||s<27||n>36)return null;
+  return [w,s,e,n];
+}
+function mercatorY(latitude:number) {
+  const rad=latitude*Math.PI/180;
+  return Math.log(Math.tan(Math.PI/4+rad/2))*180/Math.PI;
+}
+export function imageWindowForBounds(raw: unknown, padding=0):LiveImageWindow | null {
+  const b=sensibleBounds(raw);
+  if(!b)return null;
+  const lonSpan=b[2]-b[0],latSpan=b[3]-b[1];
+  const output:Bounds=[
+    b[0]-lonSpan*padding,b[1]-latSpan*padding,
+    b[2]+lonSpan*padding,b[3]+latSpan*padding,
+  ];
+  if(!sensibleBounds(output))return null;
+  const adjustedLat=Math.abs(mercatorY(output[3])-mercatorY(output[1]));
+  const ratio=(output[2]-output[0])/adjustedLat;
+  const maxSize=1024,minimum=256;
+  const rounded=(number:number)=>Math.max(minimum,Math.min(maxSize,Math.round(number/16)*16));
+  return {
+    bounds:output,
+    width:rounded(maxSize*Math.min(1,ratio)),
+    height:rounded(maxSize*Math.min(1,1/ratio)),
+  };
+}
+export function windowContainsEnough(window:LiveImageWindow,view:Bounds):boolean {
+  const b=window.bounds;
+  const ew=b[2]-b[0],ns=b[3]-b[1];
+  const vw=view[2]-view[0],vh=view[3]-view[1];
+  if(vw<=0||vh<=0)return false;
+  // Keep imagery from becoming blurry after meaningful zoom changes.
+  if(ew/vw>2.1||ns/vh>2.1)return false;
+  return view[0]>=b[0]+ew*.035&&view[2]<=b[2]-ew*.035&&
+    view[1]>=b[1]+ns*.035&&view[3]<=b[3]-ns*.035;
+}
+export function imageCorners(box:Bounds):[[number,number],[number,number],[number,number],[number,number]] {
+  return [[box[0],box[3]],[box[2],box[3]],[box[2],box[1]],[box[0],box[1]]];
+}
+export function imageWindowUrl(id:string,window:LiveImageWindow,karam=false) {
+  const [west,south,east,north]=window.bounds;
+  const params=[
+    ['village',id],['west',west.toFixed(8)],['south',south.toFixed(8)],
+    ['east',east.toFixed(8)],['north',north.toFixed(8)],
+    ['width',String(window.width)],['height',String(window.height)],
+    ...(karam?[['overlay','length-krm']]:[]),
+  ];
+  return '/api/punjab/village-image?'+params.map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
+}

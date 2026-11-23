@@ -1,3 +1,9 @@
+## No-duplicate live cadastral and Karam map trial (2026-11-22)
+
+For live maps Android now draws one georeferenced Punjab Bhunaksha WMS image for the visible camera area, instead of rendering many independently labelled WMS squares. Turn Karam off/on and zoom Uggi-1; every live Karam image uses the same extent and dimensions as the base image. On pan or zoom completion Android refreshes its map image; it does not fabricate labels or source dimensions. Original selection and ownership come from the normal live plot endpoint, not the image. Test fast pan/zoom, Fit map and selected parcel highlight before declaring fixed. A new viewport image can take longer to load than a small tile; check perceived speed on a physical phone. If the source itself prints duplicate numeric values inside one WMS image, report the exact example rather than deleting source text.
+
+---
+
 ## Double-label visual regression check (2026-11-22)
 
 Use Uggi-1 (GIS 0100702120429880) at the same zoom with Karam labels switched off, then on. After panning or zooming, let the tiles settle and verify there are no ghost copies of black khasra labels or red Karam numbers. Android raster layers now disable cross-fading, but original BhuNaksha values and any legitimate repeated dimensions remain intact. If two labels persist after tiles are still, collect a screenshot, note whether Karam was on/off, and investigate source WMS tile/text label placement before claiming it fixed.
