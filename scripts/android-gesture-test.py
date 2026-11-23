@@ -74,9 +74,15 @@ def run_pinch(center_x,center_y,zoom_in):
     local.write_text(script,encoding="utf-8")
     subprocess.run(ADB+["push",str(local),"/sdcard/khasra-pinch.txt"],
                    check=True,capture_output=True,timeout=25)
-    result=adb("shell","monkey","--throttle","50","-f",
-               "/sdcard/khasra-pinch.txt","1",timeout=45)
-    (OUT/"monkey-output.txt").write_text(result,encoding="utf-8")
+    process=subprocess.run(ADB+["shell","monkey","-p","com.khasra.mobile",
+        "-v","--throttle","50","-f","/sdcard/khasra-pinch.txt","1"],
+        capture_output=True,text=True,timeout=45)
+    (OUT/"monkey-output.txt").write_text(
+        "exit: "+str(process.returncode)+"\nstdout:\n"+process.stdout+
+        "\nstderr:\n"+process.stderr,encoding="utf-8")
+    if process.returncode:
+        raise RuntimeError("Android Monkey pinch injection failed: "+
+            str(process.returncode)+"; "+(process.stdout+process.stderr)[-1600:])
 
 def last_zoom(events):
     zooms=[e["zoom"] for e in events if e.get("type")=="camera"
