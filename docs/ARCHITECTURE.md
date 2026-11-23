@@ -1,3 +1,13 @@
+## Android staged live-image zoom fallback (2026-11-22)
+
+The owner's Uggi-1 phone video after PR #30 proves that a dynamically bounded WMS image can shrink to a tiny rectangle or become clipped when zoom-out outruns the next request. A 1024-pixel WMS image also enlarges its source-drawn labels during a deeper pinch until it is replaced at the new scale. The previous camera-only fix did not solve source coverage.
+
+The native MapLibre camera remains the first permanent Map child and is never driven by asynchronous image response completion. A fixed, original Punjab WMS *whole-village overview* remains mounted for the selected village. A detail WMS image uses the same restricted server endpoint but is only requested when the view is significantly closer than the village extent. It is requested with greater geographic overscan, preloaded through React Native Image.prefetch, and only displayed when it covers the complete visible viewport and native MapLibre reports its map fully rendered. The overview and detail cadastral / Karam pairs have mutually exclusive opacity, eliminating steady-state doubled numbers. Every new pinch invalidates stale prefetch generations, and a zoom or pan outside the detailed image automatically switches to the full overview rather than displaying a small fragment on empty background. Source layer / GIS identities, Karam semantics, per-parcel REST endpoints and private backups are unchanged.
+
+The view may briefly show a softer overview while the sharper WMS request downloads. Original source-drawn text may resize when its new image is rendered: that is a limitation of image-only WMS, not a change in Khasra identifiers. Code and CI alone must NOT be presented as successful real-device gesture testing. Close issue #31 only after Android two-finger in/out and pan, plus Karam, Fit and parcel selection, have been checked on an actual running app.
+
+---
+
 ## Native camera independent of Bhunaksha source image updates (2026-11-22)
 
 MapLibre React Native v11 Camera applies initialViewState when it attaches to the map. Prior to this change, the Camera was placed after conditionally inserted image sources and initialViewState was recreated inline on React renders. Such image-source updates could contribute to unexpected native camera re-attachments and resets. The Camera is now the first permanent Map child, and its initial bounds/padding are memoized by village.
