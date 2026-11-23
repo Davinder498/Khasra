@@ -1,3 +1,13 @@
+## Native direct image loading and reduced WMS lookup overhead (2026-11-23)
+
+PR #32 corrected Android gesture stability but left visible map image refresh lag. The previous React Native pipeline performed `Image.prefetch` (complete PNG request) **before** passing the same remote WMS URL to a MapLibre ImageSource, creating a serial download/handover path. The current pipeline stages one immutable MapLibre source after 180 ms of inactivity and keeps the permanent village overview fully opaque until MapLibre emits a fully rendered frame; then the source's full opacity is enabled. No camera commands or bound-coordinate mutation happen on source update.
+
+For each single-image WMS API call, the public directory is now resolved first (same ordering as the village-metadata API). Most on-demand villages therefore require one Supabase read rather than a speculative published-registry read followed by a directory read. For raster-verified villages, server-side published GIS identity is checked against directory identity before using approved bounds. Otherwise the official Bhunaksha on-demand bounds check remains mandatory. Request extent limits, WMS layer and PNG validation remain unchanged. `Server-Timing` reports directory lookup/extent duration and upstream WMS duration only, never user/owner data.
+
+No image caching semantics or backup-import scope changes. Real-device gesture tests now require at least one completed native detail image refresh in addition to stable zoom and a visual screenshot review. Timing depends on Punjab WMS and network conditions; code tests alone cannot prove the refresh meets official-site speed.
+
+---
+
 ## Android staged live-image zoom fallback (2026-11-22)
 
 The owner's Uggi-1 phone video after PR #30 proves that a dynamically bounded WMS image can shrink to a tiny rectangle or become clipped when zoom-out outruns the next request. A 1024-pixel WMS image also enlarges its source-drawn labels during a deeper pinch until it is replaced at the new scale. The previous camera-only fix did not solve source coverage.
