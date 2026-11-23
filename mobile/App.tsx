@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, BackHandler, Image, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar,
+  ActivityIndicator, BackHandler, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar,
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -61,6 +61,7 @@ export default function App() {
   const camera=useRef<CameraRef>(null);
   const cameraRefreshTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const imageRequestGeneration=useRef(0);
+  const nativeImageRequest=useRef<{villageId:string;key:string;started:number}|null>(null);
   const pendingCameraAction=useRef(false);
   // Keep the whole-village image mounted permanently. A second, fully
   // downloaded image is only shown if it covers the entire live viewport.
@@ -138,6 +139,7 @@ export default function App() {
     if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
     cameraRefreshTimer.current=null;
     imageRequestGeneration.current++;
+    nativeImageRequest.current=null;
     pendingCameraAction.current=false;
     setDetailWindow(null);setDetailCovered(false);setDetailRendered(false);
     setLazyKaramPath(null);
@@ -323,9 +325,14 @@ export default function App() {
               // Newly attached ImageSources render additional native frames.
               // Wait for a fully rendered frame before switching imagery.
               if(selectedDetail&&!detailRendered){
+                const key=imageWindowKey(selectedDetail);
+                const request=nativeImageRequest.current;
+                if(request?.villageId!==selected?.id||request.key!==key)return;
                 if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
-                  type:'detail_native_rendered',window:imageWindowKey(selectedDetail),
+                  type:'detail_native_rendered',window:key,
+                  elapsed_ms:Date.now()-request.started,
                 }));
+                nativeImageRequest.current=null;
                 setDetailRendered(true);
               }
             }}
@@ -375,26 +382,26 @@ export default function App() {
               const next=imageWindowForBounds(visible,.35);
               if(!next||!detailImageAllowed(next,current.bounds)||
                 !imageWindowCoversBounds(next,visible,.015))return;
-              const nextUrl=apiBase+imageWindowUrl(villageId,next);
-              const karamUrl=apiBase+imageWindowUrl(villageId,next,true);
-              const includeKaram=showKaram&&Boolean(lengthTiles);
+              const gestureEnd=Date.now();
               cameraRefreshTimer.current=setTimeout(()=>{
                 cameraRefreshTimer.current=null;
-                // React Native prefetches the *complete* PNG before we hand
-                // a new georeferenced image source to MapLibre. Reject stale
-                // completions; an unavailable detail never hides the overview.
-                void Promise.all([
-                  Image.prefetch(nextUrl),
-                  ...(includeKaram?[Image.prefetch(karamUrl)]:[]),
-                ]).then(loaded=>{
-                  if(!loaded.every(Boolean)||chosenId.current!==villageId||
-                    imageRequestGeneration.current!==generation)return;
-                  if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({type:'image_staged'}));
-                  setDetailRendered(false);
-                  setDetailWindow({id:villageId,window:next});
-                  setDetailCovered(true);
-                }).catch(()=>{/* Overview stays visible on source failure. */});
-              },300);
+                if(chosenId.current!==villageId||
+                  imageRequestGeneration.current!==generation)return;
+                // Pass the immutable georeferenced image directly to MapLibre.
+                // React Native Image.prefetch used to download the same URL
+                // before MapLibre loaded it, causing an unnecessary serial
+                // network step. Keep the overview until native rendering
+                // confirms the new source is ready.
+                const key=imageWindowKey(next);
+                nativeImageRequest.current={villageId,key,started:Date.now()};
+                if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
+                  type:'image_requested',window:key,delay_ms:Date.now()-gestureEnd,
+                  karam:Boolean(lengthTiles),
+                }));
+                setDetailRendered(false);
+                setDetailWindow({id:villageId,window:next});
+                setDetailCovered(true);
+              },180);
             }}
             onDidFailLoadingMap={()=>{
               if(mapMode==='live'&&current.backupMapPath){
