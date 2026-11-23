@@ -301,7 +301,7 @@ export default function App() {
       </View>
       <View style={styles.mapArea}>
         {mapStatus==='ready'&&current?.available&&bounds&&
-          <Map key={`${selected!.id}-${attempt}-${mapMode}`} testID="village-map" ref={mapRef}
+          <Map key={`${selected!.id}-${attempt}-${mapMode}`} testID="village-map"
             style={StyleSheet.absoluteFill} mapStyle={mapStyle} dragPan touchZoom doubleTapZoom
             touchRotate={false} touchPitch={false}
             onPress={e=>{const ll=e.nativeEvent.lngLat;if(Array.isArray(ll)&&ll.length===2)
