@@ -1,3 +1,13 @@
+## On-demand original Karam coverage (2026-11-22)
+
+The priority remains the complete live Android cadastral experience, with backup import expansion deferred. Instead of adding one province-wide hardcoded source-checked village at a time, Kisaan now checks a selected village's original Bhunaksha `LENGTH_KRM` WMS imagery *only after* the base cadastral map has fully rendered on Android. Existing Nanoharni, Chuharpur, and Sadhpur source-evidenced overlays appear immediately; other villages are dynamically probed. If source overlay contains usable drawn markings, the existing **Show Karam labels** toggle appears; if the source returns a valid but blank image, no toggle is shown. Temporary source failures are not silently treated as confirmed absence or allowed to affect the base map.
+
+The lazy source check requests a single 256×256 whole-village image, requires exact directory GIS identity and plausible source-derived bounds, fixed Punjab WMS origin/layer/style/CRS, bounded valid PNG, transparency and nonblank source marks. Presence of ink **does not confirm that all labels are numeric Karam measurements**: user needs to inspect readability/position for representative villages; this does not certify boundaries or any surveyed numeric dimensions. Karam tiles use the same fixed XYZ geographic BBOX/CRS as the base map, preserving pixel-coordinate registration. There is no synthetic distance calculation. No importer migration or source-history/backup publication changes.
+
+User-facing buttons remain the same and the ordinary map's response time must not include the optional overlay probe. Netlify caches capability results briefly (two minutes for present, 30 seconds for absent) and does not cache map imagery/ownership/parcel data. Source failures are not cached. Additional real-phone acceptance tests must confirm alignment and legibility across more villages before claiming province-wide measurement coverage.
+
+---
+
 ## Original Karam markings for Sadhpur and Chuharpur (2026-11-22)
 
 Sadhpur (Amritsar, original village code 37507, GIS 0201600602337507) displays live cadastral map and ownership but originally had no Karam toggle because LENGTH_KRM was hardcoded to Nanoharni. A direct controlled Bhunaksha source probe [GitHub run 45086783888](https://github.com/Davinder498/Khasra/actions/runs/45086783888) matched Sadhpur's exact GIS identity and returned original OVERLAY_LAYER PNG imagery with drawn pixels both for whole village and zoom-16. Nanoharni was a working reference. Chuharpur previously passed equivalent original-layer pixel checks.

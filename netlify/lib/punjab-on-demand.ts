@@ -97,3 +97,48 @@ export async function hasOnDemandRaster(gisCode:string,bounds:Bounds):Promise<bo
   if(candidate)cacheBounds(gisCode,bounds,true);
   return candidate;
 }
+
+/** Source-drawn Karam annotations are checked only on demand, after base map. */
+const karamCache=new Map<string,{available:boolean;until:number}>();
+const KARAM_SAMPLE=256;
+export async function hasLiveKaramOverlay(gisCode:string,bounds:Bounds):Promise<boolean> {
+  if(!/^\d{15,17}$/.test(gisCode))return false;
+  if(!validateLiveBounds({gisCode,xmin:bounds[0],ymin:bounds[1],xmax:bounds[2],ymax:bounds[3]},gisCode))
+    return false;
+  const saved=karamCache.get(gisCode);
+  if(saved&&saved.until>Date.now())return saved.available;
+  const params=new URLSearchParams({
+    SERVICE:'WMS',VERSION:'1.1.1',REQUEST:'GetMap',FORMAT:'image/png',
+    TRANSPARENT:'true',LAYERS:'OVERLAY_LAYER',STYLES:'OVERLAY_LAYER',
+    overlay_codes:'c8JskKkQTvyWcMpKwtkg0Q,',
+    state:'03',gis_code:gisCode,SRS:'EPSG:4326',BBOX:bounds.join(','),
+    WIDTH:String(KARAM_SAMPLE),HEIGHT:String(KARAM_SAMPLE),
+  });
+  const response=await sourceFetch(SOURCE+'/WMS?'+params);
+  if(response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='image/png')
+    throw new Error('Punjab BhuNaksha returned unexpected Karam imagery.');
+  const len=Number(response.headers.get('content-length'));
+  if(Number.isFinite(len)&&len>MAX_RESPONSE)
+    throw new Error('Punjab BhuNaksha Karam imagery too large.');
+  const bytes=new Uint8Array(await response.arrayBuffer());
+  if(bytes.length<24||bytes.length>MAX_RESPONSE)
+    throw new Error('Punjab BhuNaksha Karam imagery invalid.');
+  const buffer=Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  if(![137,80,78,71,13,10,26,10].every((v,i)=>buffer[i]===v)||
+    buffer.readUInt32BE(16)!==KARAM_SAMPLE||buffer.readUInt32BE(20)!==KARAM_SAMPLE)
+    throw new Error('Punjab BhuNaksha Karam imagery invalid.');
+  let img;
+  try{img=PNG.sync.read(buffer);}catch{throw new Error('Punjab BhuNaksha Karam image could not be read.');}
+  let visible=0,ink=0;
+  for(let i=0;i<img.data.length;i+=4){
+    if(img.data[i+3]<24)continue;
+    visible++;
+    if(Math.min(img.data[i],img.data[i+1],img.data[i+2])<220)ink++;
+  }
+  // Source markings exist, not proof of legal numeric distances or alignment.
+  const available=visible>=45&&visible<0.85*KARAM_SAMPLE*KARAM_SAMPLE&&ink>=30;
+  karamCache.delete(gisCode);
+  karamCache.set(gisCode,{available,until:Date.now()+5*60_000});
+  if(karamCache.size>80)karamCache.delete(karamCache.keys().next().value!);
+  return available;
+}

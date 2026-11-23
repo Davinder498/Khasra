@@ -254,7 +254,7 @@ describe('selected-village tile security and upstream failures', () => {
       expect((await tiles(request(validTile+suffix))).status).toBe(400);
       expect(fetcher).not.toHaveBeenCalled();
     });
-  it('disables measurement tiles in an otherwise approved village without source-pixel verification', async () => {
+  it('keeps the UI overlay hidden until source-checked but pins direct WMS requests', async () => {
     const other = {...row,gis_code:'0100101009030352'};
     fetcher.mockResolvedValueOnce(dbResponse(other))
       .mockResolvedValueOnce(dbResponse(other));
@@ -263,8 +263,14 @@ describe('selected-village tile security and upstream failures', () => {
     expect(map.measurementTilePath).toBeNull();
     fetcher.mockClear();
     fetcher.mockResolvedValueOnce(dbResponse(other));
-    expect((await tiles(request(validTile+'&overlay=length-krm'))).status).toBe(409);
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    const response=await tiles(request(validTile+'&overlay=length-krm'));
+    expect(response.status).toBe(200);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const fixed=new URL(fetcher.mock.calls[1][0]);
+    expect(fixed.hostname).toBe('gisbhunaksha.punjab.gov.in');
+    expect(fixed.searchParams.get('gis_code')).toBe(other.gis_code);
+    expect(fixed.searchParams.get('LAYERS')).toBe('OVERLAY_LAYER');
+    expect(fixed.searchParams.get('overlay_codes')).toBe('c8JskKkQTvyWcMpKwtkg0Q,');
   });
   it('rejects a tile outside the selected bounds before Punjab fetch', async () => {
     expect((await tiles(request(`/api/punjab/village-tiles?village=${id}&z=16&x=0&y=0`))).status).toBe(404); expect(fetcher).toHaveBeenCalledTimes(1);

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PNG } from 'pngjs';
 import metadata from '../netlify/functions/village-map';
 import tiles from '../netlify/functions/village-tiles';
+import karam from '../netlify/functions/village-karam';
 import parcelAt from '../netlify/functions/punjab-parcel-at';
 import { validateLiveBounds } from '../netlify/lib/punjab-on-demand';
 import { supportsOriginalKaram } from '../netlify/lib/registry';
@@ -19,14 +20,14 @@ let sourceDirectory:typeof directory=directory;
 let calls:ReturnType<typeof vi.fn>;
 const request=(path:string)=>new Request('http://localhost'+path);
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
-function raster(size:number,dark=true){
+function raster(size:number,dark=true,transparent=false){
   const image=new PNG({width:size,height:size});
   for(let i=0;i<image.data.length;i+=4){
-    image.data[i]=255;image.data[i+1]=255;image.data[i+2]=255;image.data[i+3]=255;
+    image.data[i]=255;image.data[i+1]=255;image.data[i+2]=255;image.data[i+3]=transparent?0:255;
   }
   if(dark)for(let y=0;y<size;y++){
     const index=(y*size+Math.floor(size/2))*4;
-    image.data[index]=35;image.data[index+1]=35;image.data[index+2]=35;
+    image.data[index]=35;image.data[index+1]=35;image.data[index+2]=35;image.data[index+3]=255;
   }
   return new Response(new Uint8Array(PNG.sync.write(image)),{headers:{'content-type':'image/png'}});
 }
@@ -45,7 +46,8 @@ function fakeFetch(input:string|URL,init?:RequestInit){
   if(url.pathname.endsWith('/WMS')){
     expect(url.searchParams.get('gis_code')).toBe(sourceGis);
     expect(url.searchParams.get('SRS')).toBe('EPSG:4326');
-    return Promise.resolve(raster(Number(url.searchParams.get('WIDTH'))));
+    const original=url.searchParams.get('LAYERS')==='OVERLAY_LAYER';
+    return Promise.resolve(raster(Number(url.searchParams.get('WIDTH')),true,original));
   }
   if(url.pathname.endsWith('/rest/MapInfo/getPlotAtXY')){
     return Promise.resolve(json({id:'plot_8_4',kide:'8//4'}));
@@ -144,6 +146,68 @@ describe('Province-wide live map on demand (not a verified-map publication)',()=
   it('does not offer original Karam imagery for an untested GIS identity',()=>{
     expect(supportsOriginalKaram('0201600602337508')).toBe(false);
     expect(supportsOriginalKaram('')).toBe(false);
+  });
+  it('detects original Karam marks after map rendering for a new source village',async()=>{
+    sourceGis='0201600602337508';
+    sourceDirectory={...directory,gis_code:sourceGis,map_status:'unverified'};
+    const response=await karam(request('/api/villages/karam?village='+id));
+    expect(response.status).toBe(200);
+    const result=await response.json();
+    expect(result.available).toBe(true);
+    expect(result.measurementTilePath).toBe('/api/punjab/village-tiles?village='+id+
+      '&z={z}&x={x}&y={y}&overlay=length-krm');
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    const overlays=calls.mock.calls.map(([url])=>new URL(String(url)))
+      .filter(url=>url.pathname==='/WMS'&&url.searchParams.get('LAYERS')==='OVERLAY_LAYER');
+    expect(overlays).toHaveLength(1);
+    expect(overlays[0].searchParams.get('gis_code')).toBe(sourceGis);
+    expect(overlays[0].searchParams.get('overlay_codes')).toBe('c8JskKkQTvyWcMpKwtkg0Q,');
+    expect(overlays[0].searchParams.get('BBOX')).toBe(sourceBounds.join(','));
+    expect(overlays[0].searchParams.get('WIDTH')).toBe('256');
+    expect(calls.mock.calls.filter(([url])=>String(url).includes('getMapPlots'))).toHaveLength(0);
+  });
+  it('does not advertise Karam from transparent empty source imagery',async()=>{
+    sourceGis='0201600602337509';
+    sourceDirectory={...directory,gis_code:sourceGis};
+    calls.mockImplementation(async(input:string|URL,init?:RequestInit)=>{
+      if(new URL(String(input)).pathname==='/WMS')return raster(256,false,true);
+      return fakeFetch(input,init);
+    });
+    const response=await karam(request('/api/villages/karam?village='+id));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({available:false,measurementTilePath:null});
+  });
+  it('does not silently treat upstream source errors as missing Karam',async()=>{
+    sourceGis='0201600602337510';
+    sourceDirectory={...directory,gis_code:sourceGis};
+    calls.mockImplementation(async(input:string|URL,init?:RequestInit)=>{
+      if(new URL(String(input)).pathname==='/WMS')return new Response('down',{status:503});
+      return fakeFetch(input,init);
+    });
+    const response=await karam(request('/api/villages/karam?village='+id));
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Netlify-CDN-Cache-Control')).toBeNull();
+  });
+  it('rejects altered GIS codes and unsupported methods on lazy Karam route',async()=>{
+    expect((await karam(request('/api/villages/karam?village='+id+'&gis_code=override'))).status).toBe(400);
+    expect((await karam(new Request('http://localhost/api/villages/karam',{method:'POST'}))).status).toBe(405);
+    expect(calls).not.toHaveBeenCalled();
+  });
+  it('pins identical cadastral and Karam tile bounds for pixel alignment',async()=>{
+    sourceGis='0201600602337511';
+    sourceDirectory={...directory,gis_code:sourceGis};
+    const xyz='/api/punjab/village-tiles?village='+id+'&z=16&x=46516&y=26607';
+    const base=await tiles(request(xyz));
+    const original=await tiles(request(xyz+'&overlay=length-krm'));
+    expect(base.status).toBe(200);
+    expect(original.status).toBe(200);
+    const sourceCalls=calls.mock.calls.map(([u])=>new URL(String(u)))
+      .filter(u=>u.pathname==='/WMS');
+    const map=sourceCalls.find(u=>u.searchParams.get('LAYERS')==='VILLAGE_MAP')!;
+    const markings=sourceCalls.find(u=>u.searchParams.get('LAYERS')==='OVERLAY_LAYER')!;
+    for(const param of ['state','gis_code','SRS','BBOX','WIDTH','HEIGHT','VERSION']) {
+      expect(markings.searchParams.get(param)).toBe(map.searchParams.get(param));
+    }
   });
   it('rejects any live XYZ tile outside its source geographic extent',async()=>{
     const response=await tiles(request('/api/punjab/village-tiles?village='+id+'&z=16&x=0&y=0'));
