@@ -1,3 +1,13 @@
+## Original Karam markings for Sadhpur and Chuharpur (2026-11-22)
+
+Sadhpur (Amritsar, original village code 37507, GIS 0201600602337507) displays live cadastral map and ownership but originally had no Karam toggle because LENGTH_KRM was hardcoded to Nanoharni. A direct controlled Bhunaksha source probe [GitHub run 45086783888](https://github.com/Davinder498/Khasra/actions/runs/45086783888) matched Sadhpur's exact GIS identity and returned original OVERLAY_LAYER PNG imagery with drawn pixels both for whole village and zoom-16. Nanoharni was a working reference. Chuharpur previously passed equivalent original-layer pixel checks.
+
+The existing Android 'Show Karam labels' toggle is now available when a live map is loaded for the three source-evidenced identities: Nanoharni, Chuharpur and Sadhpur. The live source layer, GIS identity, bounds and WMS inputs remain locked down. This adds no extra work to primary map loading and does not use saved/backup imagery. The image overlay is not a database of exact numeric per-edge Karam distances and cannot independently certify land measurements.
+
+The staged next step is source-safe on-demand Karam availability for other Punjab villages. Do not assume the whole province provides usable original labels; do not compute made-up Karam values from polygons. Finish live experience before backup-import expansion.
+
+---
+
 # Live-only farmer experience; import and deeper verification later (2026-11-22)
 
 Owner decision: first **complete the Android live Punjab BhuNaksha experience for all imported village entries**. Every village can be searched/selected and its live map attempted on demand, with source-identity and safe raster/extent checks behind the server. The app should NOT display “verified”/“not verified” as a village map status, because farmers might infer government certification. The directory shows names, English transliteration, district, tehsil and source village code only; it cannot know live availability in advance. The map screen shows:

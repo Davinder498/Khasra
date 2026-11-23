@@ -1,6 +1,6 @@
 import type { Config } from '@netlify/functions';
 import { fail, query, villageId } from '../lib/http';
-import { getVillage, getDirectoryVillage, presentMap } from '../lib/registry';
+import { getVillage, getDirectoryVillage, presentMap, supportsOriginalKaram } from '../lib/registry';
 import { onDemandBounds } from '../lib/punjab-on-demand';
 
 export function tileBounds(z: number, x: number, y: number): [number, number, number, number] {
@@ -24,14 +24,13 @@ export default async function handler(request: Request) {
     if (z < 12 || z > 19 || x >= 2 ** z || y >= 2 ** z) throw new Error();
     lengthOverlay = overlay === 'length-krm';
   } catch { return fail(400, 'Use a valid village UUID and integer XYZ coordinates at zoom 12–19.'); }
-  let gisCode: string, area: [number,number,number,number], originalVerified=false;
+  let gisCode: string, area: [number,number,number,number];
   try {
     const row=await getVillage(id);
     const approved=row?presentMap(row):null;
     if(approved?.available&&approved.bounds){
       gisCode=row!.gis_code;
       area=approved.bounds;
-      originalVerified=true;
     }else{
       const directoryRow=await getDirectoryVillage(id);
       if(!directoryRow)return row
@@ -44,9 +43,9 @@ export default async function handler(request: Request) {
     }
   }catch{return fail(503,'Village map metadata or Punjab BhuNaksha is temporarily unavailable.');}
   if(!/^\d{15,17}$/.test(gisCode))return fail(409,'Invalid source village identity.');
-  // Original Karam imagery still requires the separate, previously approved
-  // village/source-layer verification. No other village may request it.
-  if(lengthOverlay&&(!originalVerified||gisCode!=='0808904533628011'))
+  // Fixed source LENGTH_KRM overlay only for evidenced village GIS identities.
+  // Exact village identity and live geographic bounds are checked above.
+  if(lengthOverlay&&!supportsOriginalKaram(gisCode))
     return fail(409,'Original Karam markings are not available for this village.');
   const bounds=tileBounds(z,x,y);
   if(bounds[2]<=area[0]||bounds[0]>=area[2]||bounds[3]<=area[1]||bounds[1]>=area[3])

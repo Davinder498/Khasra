@@ -1,3 +1,9 @@
+## Sadhpur original Karam overlay (2026-11-22)
+
+After opening Sadhpur (Amritsar, code 37507), the existing 'Show Karam labels' button now displays the original live Bhunaksha LENGTH_KRM annotation image. Nanoharni and Chuharpur also have source-supported Karam imagery. This is a live source-rendered overlay, not independent measured edge lengths or GPS survey data. Test button on/off, readable source numbers at different zooms, correct location against the cadastral map and existing parcel selection on a physical phone. Other villages remain unsupported until source checking; do not fake annotations.
+
+---
+
 # Faster live Android map loading
 
 The Android map now renders directly via MapLibre after it receives bounded source-backed village metadata. The old extra center-tile download is removed: MapLibre requests each live raster tile just once. Keep the loading overlay until native map rendering completes; native map errors still show retry/fallback. A 30-second Netlify CDN cache applies only to successful public village metadata and does not cache parcel/owner data or WMS images. Measure cold and warm map loading on a physical Android phone before claiming a user-visible speedup.
