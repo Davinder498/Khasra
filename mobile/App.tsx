@@ -425,7 +425,7 @@ export default function App() {
               if(!next||!detailImageAllowed(next,current.bounds)||
                 !imageWindowCoversBounds(next,visible,.015))return;
               const gestureEnd=Date.now();
-              cameraRefreshTimer.current=setTimeout(()=>{
+              cameraRefreshTimer.current=setTimeout(async()=>{
                 cameraRefreshTimer.current=null;
                 if(chosenId.current!==villageId||
                   imageRequestGeneration.current!==generation)return;
