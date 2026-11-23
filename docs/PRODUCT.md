@@ -1,3 +1,15 @@
+## Correcting persistent duplicate parcel and Karam labels (2026-11-22)
+
+Owner confirmed that labels remain doubled, sometimes four times, when the phone map is still, even after raster-fade-duration was disabled in PR #28. This proves cross-fade was not a complete fix. We must not delete source khasra labels or repeated legitimate Karam dimensions.
+
+The live Android viewer now requests **one original Bhunaksha WMS image for the current visible geographic window**, rather than asking Punjab to separately label dozens of independent 256px XYZ squares. The image is geographically pinned in the existing MapLibre map, with an original Karam image requested for the identical extent/dimensions only when the user enables it. The app replaces the displayed image after an actual camera pan/zoom; small movements inside the padded source image avoid repeated requests. The selected parcel highlight remains a separate live source-layer without new labels. Saved emergency map behavior remains unchanged and unavailable for public unless permitted.
+
+A new fixed-source `GET /api/punjab/village-image` route resolves the selected village UUID to its directory GIS identity, checks source geographic boundaries, permits only a small relevant viewport and 256–1024px bounded image, fixes Punjab WMS host/layer/projection/style and verifies the PNG and exact dimensions. No user-supplied source host/GIS/layers and no private DB parcel/owner exposure. Mobile image size is chosen to roughly match geographic Web Mercator aspect; base and original LENGTH_KRM use one extent to avoid misalignment.
+
+**Limitations/acceptance:** this should eliminate duplicate labels originating from overlapping WMS tile render requests. A government source may itself draw genuinely repeated values; it must not be silently edited. Native viewport image changes and loading responsiveness require real-phone testing in Uggi-1 with Karam off and on; no blanket fix claim until then. Recheck pan/zoom, parcels and selected highlights. Avoid claiming Karam labels are surveyed numeric edge lengths.
+
+---
+
 ## Android duplicate label report and first rendering correction (2026-11-22)
 
 The owner reported apparent duplicate black khasra numbers and red original Karam numbers after enabling live original labels in Uggi-1. A controlled source-image comparison [GitHub run 45090299616](https://github.com/Davinder498/Khasra/actions/runs/45090299616) fetched the same Uggi-1 area from BhuNaksha as four 256-pixel XYZ WMS images and as one 512-pixel image, for each of VILLAGE_MAP and LENGTH_KRM overlay. The samples did not show systematic two copies of each annotation. Live source imagery and stored parcels were not altered.
