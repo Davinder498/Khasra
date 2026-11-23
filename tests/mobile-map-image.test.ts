@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   imageCorners, imageWindowForBounds, imageWindowUrl,
-  sensibleBounds, windowContainsEnough,
+  sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange,
 } from '../shared/map-image';
 
 const village=[75.400,31.200,75.455,31.236] as const;
@@ -31,6 +31,12 @@ describe('single WMS image used for an Android camera viewport',()=>{
       [75,31,75,32],[75,33,76,32],[0,0,20,20],
       [NaN,31,76,32],[75,31,'NaN',32],
     ])expect(sensibleBounds(item)).toBeNull();
+  });
+  it('never refreshes the live image just because the map source updated',()=>{
+    expect(shouldRefreshImageForCameraChange(false,false)).toBe(false);
+    expect(shouldRefreshImageForCameraChange(true,false)).toBe(true); // real pinch or pan
+    expect(shouldRefreshImageForCameraChange(false,true)).toBe(true); // Fit or selected parcel
+    expect(shouldRefreshImageForCameraChange(true,true)).toBe(true);
   });
   it('refreshes the viewport after enough zoom/pan without reloading every small movement',()=>{
     const image=imageWindowForBounds([...village],.16)!;

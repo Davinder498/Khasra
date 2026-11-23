@@ -1,3 +1,13 @@
+## Keep Android pinch zoom independent of source image refreshes (2026-11-22)
+
+After PR #29 solved duplicated labels, the owner reported Uggi-1 pinch zoom appeared to return to the original zoom and only updated after a delay. This is an Android interaction regression, not bad source data.
+
+The Camera is the first permanent map child and its initial view is stable/memoized. Updating the original Bhunaksha ImageSource is not allowed to remount/reinitialize the native camera. A new single source image is scheduled only after a completed physical gesture or deliberate Fit/parcel fit, debounced 180 ms and cancelled by the next gesture. Native pinch zoom scales the existing image immediately while fresh source text becomes clear when the image arrives. The single-image per-viewport design remains, avoiding duplicate khasra and Karam labels.
+
+Device acceptance must confirm responsive pinch in and out, stationary camera position, the single original Karam labels and correct parcel selection. Server image requests still take time; code tests are not proof of instant full-resolution map refresh. There is no import or backup change.
+
+---
+
 ## Correcting persistent duplicate parcel and Karam labels (2026-11-22)
 
 Owner confirmed that labels remain doubled, sometimes four times, when the phone map is still, even after raster-fade-duration was disabled in PR #28. This proves cross-fade was not a complete fix. We must not delete source khasra labels or repeated legitimate Karam dimensions.

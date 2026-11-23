@@ -1,3 +1,9 @@
+## Uggi-1 Android camera stability regression test (2026-11-22)
+
+Pinch in/out without pressing Fit, then pan: the camera should stay where the fingers leave it without returning to the earlier zoom. The previous image may briefly scale as the new original Bhunaksha image is loaded, but the camera must not snap back. Turn on Karam and check each annotation appears once and aligns. Verify Fit map and parcel zoom remain working. Camera initialization is fixed to the first permanent Map child, and changing source images must not update it. If snap-back persists, capture native device logs instead of asserting success from CI.
+
+---
+
 ## No-duplicate live cadastral and Karam map trial (2026-11-22)
 
 For live maps Android now draws one georeferenced Punjab Bhunaksha WMS image for the visible camera area, instead of rendering many independently labelled WMS squares. Turn Karam off/on and zoom Uggi-1; every live Karam image uses the same extent and dimensions as the base image. On pan or zoom completion Android refreshes its map image; it does not fabricate labels or source dimensions. Original selection and ownership come from the normal live plot endpoint, not the image. Test fast pan/zoom, Fit map and selected parcel highlight before declaring fixed. A new viewport image can take longer to load than a small tile; check perceived speed on a physical phone. If the source itself prints duplicate numeric values inside one WMS image, report the exact example rather than deleting source text.

@@ -65,3 +65,12 @@ export function imageWindowUrl(id:string,window:LiveImageWindow,karam=false) {
   ];
   return '/api/punjab/village-image?'+params.map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
 }
+
+/** Ignore region events emitted while map images/source layers change.
+ * Only a finger gesture or an explicit map-camera action needs a new image. */
+export function shouldRefreshImageForCameraChange(
+  userInteraction: boolean,
+  explicitCameraAction: boolean,
+): boolean {
+  return userInteraction || explicitCameraAction;
+}
