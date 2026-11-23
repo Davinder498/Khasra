@@ -1,0 +1,83 @@
+name: Android live-map pinch UI
+on:
+  pull_request:
+    paths:
+      - 'mobile/App.tsx'
+      - 'mobile/app.json'
+      - 'shared/map-image.ts'
+      - 'mobile/uitest/**'
+      - 'scripts/prepare-android-zoom-tests.mjs'
+      - 'scripts/verify-android-zoom-trace.mjs'
+      - 'scripts/test-android-zoom.ps1'
+      - 'scripts/run-android-zoom-emulator.sh'
+      - '.github/workflows/android-gesture.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-pinch-gestures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android app dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: mobile
+      - name: Generate a clean native Android project
+        run: pnpm exec expo prebuild --platform android --clean --no-install
+        working-directory: mobile
+      - name: Add AndroidX genuine two-finger gesture test
+        run: node scripts/prepare-android-zoom-tests.mjs
+      - name: Verify camera-trace assertions reject snap-back
+        run: node scripts/verify-android-zoom-trace.mjs --self-test
+      - name: Build standalone Android release and matching instrumentation APK
+        run: ./gradlew :app:assembleRelease :app:assembleAndroidTest --no-daemon --stacktrace
+        working-directory: mobile/android
+        env:
+          EXPO_PUBLIC_KHASRA_ZOOM_TRACE: '1'
+      - name: Free disk space for Android emulator
+        run: |
+          rm -rf "$HOME/.gradle/caches" "$HOME/.gradle/daemon"
+          rm -rf mobile/android/app/build/intermediates mobile/android/app/build/generated mobile/android/app/build/tmp
+          sudo rm -rf "$ANDROID_HOME/ndk" "$ANDROID_HOME/cmake"
+          df -h .
+      - name: Enable KVM for Android emulator
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+          echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
+      - name: Test real two-pointer pinch gestures on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disk-size: 2048M
+          ram-size: 2048M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot
+          disable-animations: true
+          script: bash scripts/run-android-zoom-emulator.sh
+      - name: Preserve screenshots, instrument results and camera events
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-pinch-evidence
+          path: android-gesture-evidence/
+          if-no-files-found: warn
+          retention-days: 7

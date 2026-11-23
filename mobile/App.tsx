@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, BackHandler, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar,
+  ActivityIndicator, BackHandler, Image, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar,
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -10,7 +10,7 @@ import { apiBase, readApi } from './api';
 import { VillagePicker } from './VillagePicker';
 import { cadastralRasterPaint } from '../shared/raster-paint';
 import { findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
-import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, type LiveImageWindow } from '../shared/map-image';
+import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, imageWindowCoversBounds, needsDetailImage, detailImageAllowed, imageWindowKey, type LiveImageWindow } from '../shared/map-image';
 
 type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner';
 type ParcelTab = 'details' | 'owners' | 'more';
@@ -60,8 +60,16 @@ function InfoRow({label,value}: {label:string;value:string|number|null|undefined
 export default function App() {
   const camera=useRef<CameraRef>(null);
   const cameraRefreshTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const imageRequestGeneration=useRef(0);
   const pendingCameraAction=useRef(false);
-  const [imageWindow,setImageWindow]=useState<{id:string;window:LiveImageWindow}|null>(null);
+  // Keep the whole-village image mounted permanently. A second, fully
+  // downloaded image is only shown if it covers the entire live viewport.
+  const [detailWindow,setDetailWindow]=useState<{id:string;window:LiveImageWindow}|null>(null);
+  const [detailCovered,setDetailCovered]=useState(false);
+  const [detailRendered,setDetailRendered]=useState(false);
+  // The opt-in flag is used only by Android gesture-test builds; normal
+  // production releases do not log cadastral map interaction.
+  const zoomTrace=process.env.EXPO_PUBLIC_KHASRA_ZOOM_TRACE==='1';
   const chosenId=useRef<string|null>(null);
   const lookupController=useRef<AbortController|null>(null);
   const karamController=useRef<AbortController|null>(null);
@@ -94,11 +102,11 @@ export default function App() {
       bounds:current.bounds as LngLatBounds,
       padding:{top:24,right:24,bottom:50,left:24},
     }:undefined,[current?.village.id,current?.bounds]);
-  const liveWindow=current?.bounds
-    ? (imageWindow?.id===current.village.id
-        ? imageWindow.window
-        : imageWindowForBounds(current.bounds))
-    : null;
+  const overviewWindow=useMemo(()=>
+    current?.bounds?imageWindowForBounds(current.bounds):null,
+    [current?.village.id,current?.bounds]);
+  const selectedDetail=detailWindow&&detailWindow.id===current?.village.id?detailWindow.window:null;
+  const showDetail=Boolean(selectedDetail&&detailCovered&&detailRendered);
   const showingSaved=mapMode==='saved'&&savedMap!==null;
   const karamPath=current?.measurementTilePath??lazyKaramPath;
   const lengthTiles=current?.available&&showKaram&&!showingSaved?karamPath:null;
@@ -129,9 +137,11 @@ export default function App() {
     karamController.current?.abort();
     if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
     cameraRefreshTimer.current=null;
+    imageRequestGeneration.current++;
     pendingCameraAction.current=false;
+    setDetailWindow(null);setDetailCovered(false);setDetailRendered(false);
     setLazyKaramPath(null);
-    setSelected(village);setImageWindow(null);setMetadata(null);setParcel(null);setMatches([]);setKhasra('');
+    setSelected(village);setMetadata(null);setParcel(null);setMatches([]);setKhasra('');
     setShowKaram(false);setSavedMap(null);setSavedSelection(null);setMapMode('live');setRendered(false);
     setMapStatus('loading');setAttempt(x=>x+1);setScreen('map');
   },[]);
@@ -181,6 +191,7 @@ export default function App() {
 
   useEffect(()=>()=>{lookupController.current?.abort();karamController.current?.abort();
     if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
+    imageRequestGeneration.current++;
   },[]);
 
   function selectParcel(found:LiveParcel,openDetails=false) {
@@ -307,19 +318,39 @@ export default function App() {
             onPress={e=>{const ll=e.nativeEvent.lngLat;if(Array.isArray(ll)&&ll.length===2)
               void findAt(ll[0],ll[1]);}}
             onDidFinishRenderingMapFully={()=>setRendered(true)}
-            onRegionWillChange={e=>{
-              // Cancel a pending image refresh as soon as the next gesture
-              // begins. Never let a network request control the camera.
-              if(e.nativeEvent.userInteraction&&cameraRefreshTimer.current!==null){
-                clearTimeout(cameraRefreshTimer.current);
-                cameraRefreshTimer.current=null;
+            onDidFinishRenderingFrameFully={()=>{
+              // MapLibre's full-map event may only run for the initial map.
+              // Newly attached ImageSources render additional native frames.
+              // Wait for a fully rendered frame before switching imagery.
+              if(selectedDetail&&!detailRendered){
+                if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
+                  type:'detail_native_rendered',window:imageWindowKey(selectedDetail),
+                }));
+                setDetailRendered(true);
               }
             }}
+            onRegionWillChange={e=>{
+              if(!e.nativeEvent.userInteraction)return;
+              if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
+              cameraRefreshTimer.current=null;
+              // Invalidate even an already started download. Its completion
+              // must not replace a newer view or interrupt the next gesture.
+              imageRequestGeneration.current++;
+            }}
+            onRegionIsChanging={e=>{
+              if(!current?.bounds||!selectedDetail)return;
+              const visible=sensibleBounds(e.nativeEvent.bounds);
+              if(!visible)return;
+              const covered=needsDetailImage(current.bounds,visible)&&
+                imageWindowCoversBounds(selectedDetail,visible,.015);
+              setDetailCovered(previous=>previous===covered?previous:covered);
+            }}
             onRegionDidChange={e=>{
-              if(!selected||!current?.available||showingSaved)return;
-              // MapLibre also emits region events while source images update.
-              // Only actual gestures (or an explicit Fit/parcel action)
-              // should schedule another image. This prevents refresh loops.
+              if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
+                type:'camera',zoom:e.nativeEvent.zoom,
+                userInteraction:e.nativeEvent.userInteraction,
+              }));
+              if(!selected||!current?.available||!current.bounds||showingSaved)return;
               const intentional=shouldRefreshImageForCameraChange(
                 e.nativeEvent.userInteraction,pendingCameraAction.current);
               pendingCameraAction.current=false;
@@ -327,17 +358,43 @@ export default function App() {
               const visible=sensibleBounds(e.nativeEvent.bounds);
               if(!visible)return;
               if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
+              const generation=++imageRequestGeneration.current;
               const villageId=selected.id;
+              // On zoom-out, show the permanent village image immediately.
+              // Never let a previously zoomed-in rectangle float alone on
+              // an otherwise empty map while the network is loading.
+              if(!needsDetailImage(current.bounds,visible)){
+                setDetailCovered(false);
+                return;
+              }
+              if(selectedDetail&&windowContainsEnough(selectedDetail,visible)){
+                setDetailCovered(true);
+                return;
+              }
+              setDetailCovered(false);
+              const next=imageWindowForBounds(visible,.35);
+              if(!next||!detailImageAllowed(next,current.bounds)||
+                !imageWindowCoversBounds(next,visible,.015))return;
+              const nextUrl=apiBase+imageWindowUrl(villageId,next);
+              const karamUrl=apiBase+imageWindowUrl(villageId,next,true);
+              const includeKaram=showKaram&&Boolean(lengthTiles);
               cameraRefreshTimer.current=setTimeout(()=>{
                 cameraRefreshTimer.current=null;
-                if(chosenId.current!==villageId)return;
-                setImageWindow(previous=>{
-                  if(previous?.id===villageId&&windowContainsEnough(previous.window,visible))
-                    return previous;
-                  const next=imageWindowForBounds(visible,.16);
-                  return next?{id:villageId,window:next}:previous;
-                });
-              },180);
+                // React Native prefetches the *complete* PNG before we hand
+                // a new georeferenced image source to MapLibre. Reject stale
+                // completions; an unavailable detail never hides the overview.
+                void Promise.all([
+                  Image.prefetch(nextUrl),
+                  ...(includeKaram?[Image.prefetch(karamUrl)]:[]),
+                ]).then(loaded=>{
+                  if(!loaded.every(Boolean)||chosenId.current!==villageId||
+                    imageRequestGeneration.current!==generation)return;
+                  if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({type:'image_staged'}));
+                  setDetailRendered(false);
+                  setDetailWindow({id:villageId,window:next});
+                  setDetailCovered(true);
+                }).catch(()=>{/* Overview stays visible on source failure. */});
+              },300);
             }}
             onDidFailLoadingMap={()=>{
               if(mapMode==='live'&&current.backupMapPath){
@@ -355,19 +412,37 @@ export default function App() {
             }}>
             <Camera ref={camera} initialViewState={initialCameraView}
               minZoom={12} maxZoom={19}/>
-            {!showingSaved&&liveWindow&&
-              <ImageSource id="live-bhunaksha-image"
-                url={apiBase+imageWindowUrl(selected!.id,liveWindow)}
-                coordinates={imageCorners(liveWindow.bounds)}>
-                <Layer id="live-cadastral" type="raster" source="live-bhunaksha-image"
-                  paint={cadastralRasterPaint()}/>
+            {!showingSaved&&overviewWindow&&
+              <ImageSource id="live-bhunaksha-overview"
+                url={apiBase+imageWindowUrl(selected!.id,overviewWindow)}
+                coordinates={imageCorners(overviewWindow.bounds)}>
+                <Layer id="live-cadastral-overview" type="raster" source="live-bhunaksha-overview"
+                  paint={cadastralRasterPaint(showDetail?0:1)}/>
               </ImageSource>}
-            {!showingSaved&&liveWindow&&lengthTiles&&
-              <ImageSource id="live-karam-image"
-                url={apiBase+imageWindowUrl(selected!.id,liveWindow,true)}
-                coordinates={imageCorners(liveWindow.bounds)}>
-                <Layer id="live-karam" type="raster" source="live-karam-image"
-                  paint={cadastralRasterPaint()}/>
+            {!showingSaved&&overviewWindow&&lengthTiles&&
+              <ImageSource id="live-karam-overview"
+                url={apiBase+imageWindowUrl(selected!.id,overviewWindow,true)}
+                coordinates={imageCorners(overviewWindow.bounds)}>
+                <Layer id="live-karam-overview-layer" type="raster" source="live-karam-overview"
+                  paint={cadastralRasterPaint(showDetail?0:1)}/>
+              </ImageSource>}
+            {!showingSaved&&selectedDetail&&
+              <ImageSource key={'live-bhunaksha-detail-'+imageWindowKey(selectedDetail)}
+                id={'live-bhunaksha-detail-'+imageWindowKey(selectedDetail)}
+                url={apiBase+imageWindowUrl(selected!.id,selectedDetail)}
+                coordinates={imageCorners(selectedDetail.bounds)}>
+                <Layer id={'live-cadastral-detail-'+imageWindowKey(selectedDetail)}
+                  type="raster" source={'live-bhunaksha-detail-'+imageWindowKey(selectedDetail)}
+                  paint={cadastralRasterPaint(showDetail?1:.001)}/>
+              </ImageSource>}
+            {!showingSaved&&selectedDetail&&lengthTiles&&
+              <ImageSource key={'live-karam-detail-'+imageWindowKey(selectedDetail)}
+                id={'live-karam-detail-'+imageWindowKey(selectedDetail)}
+                url={apiBase+imageWindowUrl(selected!.id,selectedDetail,true)}
+                coordinates={imageCorners(selectedDetail.bounds)}>
+                <Layer id={'live-karam-detail-layer-'+imageWindowKey(selectedDetail)}
+                  type="raster" source={'live-karam-detail-'+imageWindowKey(selectedDetail)}
+                  paint={cadastralRasterPaint(showDetail?1:.001)}/>
               </ImageSource>}
             {highlightTiles&&current?.bounds&&
               <RasterSource id="live-highlight" tiles={[apiBase+highlightTiles]}
@@ -377,6 +452,15 @@ export default function App() {
               </RasterSource>}
 
           </Map>}
+        {/* A test-only accessibility target spans the map. It does not
+            receive touches, so UIAutomator's real two-finger events reach
+            the native MapLibre view below. Production UI is unchanged. */}
+        {zoomTrace&&mapStatus==='ready'&&rendered&&
+          <View collapsable={false} pointerEvents="none" accessible
+            importantForAccessibility="yes"
+            accessibilityLabel="Khasra zoom test target"
+            testID="khasra-zoom-test-target"
+            style={StyleSheet.absoluteFill}/>}
         {(mapStatus==='loading'||(mapStatus==='ready'&&!rendered))&&
           <View style={styles.mapOverlay}><ActivityIndicator size="large" color={GREEN}/>
             <Text style={styles.overlayText}>Loading {mapMode==='saved'?'saved':'live BhuNaksha'} cadastral map…</Text></View>}

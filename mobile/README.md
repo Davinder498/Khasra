@@ -1,3 +1,26 @@
+## Automated physical Android zoom test (issue #31)
+
+This uses **AndroidX UI Automator's real two-finger pinch gestures** on the Android phone connected to your Windows PC over Android Studio Wi-Fi debugging. The script does **not** require a USB cable, screen recording, root access or Expo Metro development server.
+
+1. Switch the local Khasra repository to this PR branch with `git fetch origin` followed by `git switch fix/android-image-window-staging` (or `git switch -C test-zoom origin/fix/android-image-window-staging` on a disposable local test branch, after saving your work). Open a PowerShell terminal at the **repository root**.
+2. Open Android Studio's Device Manager, pair the phone using **Pair Devices Using Wi-Fi**, and ensure **Wireless debugging** is enabled on the phone. Verify that the platform-tools `adb.exe devices` output shows one entry with the status `device`. Pairing in Android Studio is not always the same as an ADB session visible to the terminal.
+3. Run `powershell -ExecutionPolicy Bypass -File .\scripts\test-android-zoom.ps1`. For multiple connected devices, pass `-Serial <adb-device-serial>`. This compiles a **release JS bundle with zoom tracing enabled only for the test**, builds a matching Android instrumentation APK, installs both while preserving app data, automatically navigates to Uggi-1, performs two-finger zoom in/out and pan, and saves evidence. Do not uninstall an existing phone app automatically if package signing differs.
+4. After a successful build, repeating just the test without compiling is possible with `powershell -ExecutionPolicy Bypass -File .\scripts\test-android-zoom.ps1 -SkipBuild`.
+
+**Evidence folder:** `android-gesture-evidence/` contains native test results, screenshots, camera zoom trace, and `report.json`. If anything fails, preserve the directory. The script reports **no pass** when it cannot inject real gestures or cannot read camera zoom events. It does not modify Khasra's GIS source, parcel data, backup importer, or ownership records.
+
+**Acceptance:** A passing trace proves that the native Android camera changed in the requested direction and did not change by more than 0.4 zoom units after the gesture without further touch. It does *not* by itself prove all cadastral labels are visually correct. Review screenshots for no tiny/clipped map, no duplicate khasra/Karam labels, original measurements properly aligned, and Fit map navigation. Keep issue #31 open until both camera trace and visual checks pass.
+
+---
+
+## Android Uggi-1 image handover regression acceptance (2026-11-22)
+
+After PR #30, the owner provided a 64-second phone video showing a small isolated image after zooming out, enlarged text then sudden redraw, and clipped coverage with Karam OFF. The viewer now retains the whole-village raster under a sharper georeferenced detail image; the two scales are never drawn at full opacity together. Every new physical gesture cancels outdated pending image updates, and detail only becomes active after a completed PNG preload, native full render and a viewport-coverage check. When a gesture moves outside detail coverage, immediately restore the full village image. The overview may temporarily appear soft while waiting for detail; no claim that source-rendered labels will retain a fixed typographic size while a raster is stretched.
+
+**Acceptance:** On Android repeat rapid pinch in/out and pan for Uggi-1; confirm no partial/tiny image on empty background, no camera reset, no double labels at rest, source Karam labels align after toggle, Fit map works, parcel tap resolves. Test slow/unavailable WMS and returning to the map. Unit tests and export are *not* a substitute for this UI test. Issue #31 remains open until the device result is clean.
+
+---
+
 ## Uggi-1 Android camera stability regression test (2026-11-22)
 
 Pinch in/out without pressing Fit, then pan: the camera should stay where the fingers leave it without returning to the earlier zoom. The previous image may briefly scale as the new original Bhunaksha image is loaded, but the camera must not snap back. Turn on Karam and check each annotation appears once and aligns. Verify Fit map and parcel zoom remain working. Camera initialization is fixed to the first permanent Map child, and changing source images must not update it. If snap-back persists, capture native device logs instead of asserting success from CI.

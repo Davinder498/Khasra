@@ -1,3 +1,9 @@
+## Pending Android pinch zoom regression — source-image handover (2026-11-22)
+
+The owner supplied a live Uggi-1 Android video showing zooming out to a tiny clipped WMS rectangle, large flickering parcel numbers, and delayed map coverage even after PR #30. This is user-facing failure of source-image coverage, not the owner misunderstanding the controls. The Android map now keeps a whole-village overview behind a temporarily staged, preloaded detail image and falls back to the overview as soon as the current detail ceases to cover the visible map. Stale detail requests cannot replace a newer zoom position. Karam and cadastral base use matching geographic image bounds and only one visible scale at a time. The labels remain original Punjab source text. Real two-finger Android gesture acceptance is mandatory; do not state resolved based only on TypeScript/Expo CI.
+
+---
+
 ## Keep Android pinch zoom independent of source image refreshes (2026-11-22)
 
 After PR #29 solved duplicated labels, the owner reported Uggi-1 pinch zoom appeared to return to the original zoom and only updated after a delay. This is an Android interaction regression, not bad source data.
