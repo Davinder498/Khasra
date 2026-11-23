@@ -10,7 +10,7 @@ import { apiBase, readApi } from './api';
 import { VillagePicker } from './VillagePicker';
 import { cadastralRasterPaint } from '../shared/raster-paint';
 import { findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
-import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, type LiveImageWindow } from '../shared/map-image';
+import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, type LiveImageWindow } from '../shared/map-image';
 
 type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner';
 type ParcelTab = 'details' | 'owners' | 'more';
@@ -320,7 +320,8 @@ export default function App() {
               // MapLibre also emits region events while source images update.
               // Only actual gestures (or an explicit Fit/parcel action)
               // should schedule another image. This prevents refresh loops.
-              const intentional=e.nativeEvent.userInteraction||pendingCameraAction.current;
+              const intentional=shouldRefreshImageForCameraChange(
+                e.nativeEvent.userInteraction,pendingCameraAction.current);
               pendingCameraAction.current=false;
               if(!intentional)return;
               const visible=sensibleBounds(e.nativeEvent.bounds);
