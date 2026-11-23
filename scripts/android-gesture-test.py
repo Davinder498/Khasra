@@ -58,60 +58,68 @@ def snapshot(name):
         subprocess.run(ADB+["exec-out","screencap","-p"],check=True,stdout=f,timeout=30)
     (OUT/f"{name}.xml").write_text(ET.tostring(screen_xml(),encoding="unicode"),encoding="utf-8")
 
-class EmulatorConsole:
-    def __init__(self):
-        ports=re.findall(r"emulator-(\d+)",adb("devices"))
-        if not ports:raise RuntimeError("No running Android emulator")
-        self.sock=socket.create_connection(("127.0.0.1",int(ports[0])),timeout=12)
-        self.sock.settimeout(15)
-        self._read()
-        token=Path.home().joinpath(".emulator_console_auth_token")
-        if token.exists():self.command("auth "+token.read_text().strip())
+def touch_device():
+    """Find the real Linux multitouch device and its hardware coordinate range."""
+    adb("root",timeout=30)
+    adb("wait-for-device",timeout=30)
+    raw=adb("shell","getevent","-lp",timeout=30)
+    (OUT/"touch-device.txt").write_text(raw,encoding="utf-8")
+    for match in re.finditer(r"add device \d+:\s*(/dev/input/event\d+)(.*?)(?=add device \d+:|\\Z)",raw,re.S):
+        path,block=match.groups()
+        if all(token in block for token in ("0035","0036","0039","002f")):
+            x=re.search(r"0035\s*:\s*value.*?max\s+(\d+)",block)
+            y=re.search(r"0036\s*:\s*value.*?max\s+(\d+)",block)
+            if x and y:
+                return path,int(x.group(1)),int(y.group(1))
+    raise RuntimeError("Android emulator has no usable Linux multitouch input device")
 
-    def _read(self):
-        chunks=[]
-        while True:
-            data=self.sock.recv(8192)
-            if not data:raise RuntimeError("Emulator console unexpectedly closed")
-            chunks.append(data.decode(errors="replace"))
-            joined="".join(chunks)
-            if "OK\r\n" in joined or "KO:" in joined: return joined
-
-    def command(self, cmd):
-        self.sock.sendall((cmd+"\n").encode())
-        out=self._read()
-        if "KO:" in out:raise RuntimeError("Emulator command failed: "+cmd+" -> "+out)
-    def event(self,*parts):
-        # Send individual hardware events and sync between contacts, matching
-        # the official Android Emulator Console multi-touch instructions.
-        for part in parts:
-            self.command("event send "+part)
-    def frame(self,slot_coords):
-        for slot,x,y in slot_coords:
-            self.event(f"EV_ABS:ABS_MT_SLOT:{slot}",
-                       f"EV_ABS:ABS_MT_POSITION_X:{x}",
-                       f"EV_ABS:ABS_MT_POSITION_Y:{y}",
-                       "EV_SYN:0:0")
-    def pinch(self,cx,cy,zoom_in):
-        start,end=(45,285) if zoom_in else (285,45)
-        self.event("EV_ABS:ABS_MT_SLOT:0",
-                   "EV_ABS:ABS_MT_TRACKING_ID:10",
-                   f"EV_ABS:ABS_MT_POSITION_X:{cx-start}",
-                   f"EV_ABS:ABS_MT_POSITION_Y:{cy}",
-                   "EV_KEY:BTN_TOUCH:1","EV_SYN:0:0")
-        self.event("EV_ABS:ABS_MT_SLOT:1",
-                   "EV_ABS:ABS_MT_TRACKING_ID:11",
-                   f"EV_ABS:ABS_MT_POSITION_X:{cx+start}",
-                   f"EV_ABS:ABS_MT_POSITION_Y:{cy}","EV_SYN:0:0")
-        for idx in range(1,18):
-            distance=round(start+(end-start)*idx/17)
-            self.frame([(0,cx-distance,cy),(1,cx+distance,cy)])
-            time.sleep(.065)
-        self.event("EV_ABS:ABS_MT_SLOT:0","EV_ABS:ABS_MT_TRACKING_ID:-1","EV_SYN:0:0")
-        self.event("EV_ABS:ABS_MT_SLOT:1","EV_ABS:ABS_MT_TRACKING_ID:-1",
-                   "EV_KEY:BTN_TOUCH:0","EV_SYN:0:0")
-    def close(self):
-        self.sock.close()
+def run_pinch(device,cx,cy,scale_x,zoom_in):
+    """Inject actual Linux ABS_MT contacts, not emulator console text events."""
+    start,end=(round(50*scale_x),round(270*scale_x)) if zoom_in else (
+        round(270*scale_x),round(50*scale_x))
+    # A single adb shell runs the entire gesture to avoid per-frame ADB delays.
+    # Each EV_SYN/SYN_REPORT is sent only after both contacts have moved.
+    script="""#!/system/bin/sh
+dev="$1"
+cx="$2"; cy="$3"; start="$4"; finish="$5"
+ev() { sendevent "$dev" "$1" "$2" "$3"; }
+ev 3 47 0
+ev 3 57 50
+ev 3 53 $((cx-start))
+ev 3 54 "$cy"
+ev 1 330 1
+ev 0 0 0
+ev 3 47 1
+ev 3 57 51
+ev 3 53 $((cx+start))
+ev 3 54 "$cy"
+ev 0 0 0
+i=1
+while [ "$i" -le 20 ]; do
+    d=$((start+(finish-start)*i/20))
+    ev 3 47 0
+    ev 3 53 $((cx-d))
+    ev 3 54 "$cy"
+    ev 3 47 1
+    ev 3 53 $((cx+d))
+    ev 3 54 "$cy"
+    ev 0 0 0
+    sleep 0.07
+    i=$((i+1))
+done
+ev 3 47 0
+ev 3 57 -1
+ev 3 47 1
+ev 3 57 -1
+ev 1 330 0
+ev 0 0 0
+"""
+    local=OUT/"native-pinch.sh"
+    local.write_text(script,encoding="utf-8")
+    subprocess.run(ADB+["push",str(local),"/data/local/tmp/khasra-pinch.sh"],
+                   check=True,capture_output=True,timeout=25)
+    adb("shell","sh","/data/local/tmp/khasra-pinch.sh",
+        device,str(cx),str(cy),str(start),str(end),timeout=40)
 
 def last_zoom(events):
     zooms=[e["zoom"] for e in events if e.get("type")=="camera"
@@ -142,24 +150,21 @@ def run():
     gestures_after=sum(1 for e in get_trace() if e.get("type")=="camera" and e.get("userInteraction"))
     if gestures_after<=gestures_before:
         raise RuntimeError("Native map did not recognize preflight single-finger pan; touch test cannot proceed")
-    console=EmulatorConsole()
+    device,maxx,maxy=touch_device()
     report=[]
-    try:
-        for idx,zoom_in in enumerate([True,True,False,False,True,False]):
-            before=last_zoom(get_trace())
-            console.pinch(*center,zoom_in)
-            time.sleep(2)
-            immediately=last_zoom(get_trace())
-            snapshot(f"{idx+1:02d}-{'in' if zoom_in else 'out'}")
-            time.sleep(2)
-            settled=last_zoom(get_trace())
-            report.append({"direction":"in" if zoom_in else "out",
-                           "before":before,"immediately":immediately,"settled":settled})
-            # A non-gesture camera reset is distinguishable from a slow WMS redraw.
-            if immediately is not None and settled is not None and abs(settled-immediately)>.55:
-                raise AssertionError(f"Zoom changed after gesture without another touch: {report[-1]}")
-    finally:
-        console.close()
+    for idx,zoom_in in enumerate([True,True,False,False,True,False]):
+        before=last_zoom(get_trace())
+        run_pinch(device,round(center[0]*maxx/w),round(center[1]*maxy/h),
+                  maxx/w,zoom_in)
+        time.sleep(2)
+        immediately=last_zoom(get_trace())
+        snapshot(f"{idx+1:02d}-{'in' if zoom_in else 'out'}")
+        time.sleep(2)
+        settled=last_zoom(get_trace())
+        report.append({"direction":"in" if zoom_in else "out",
+                       "before":before,"immediately":immediately,"settled":settled})
+        if immediately is not None and settled is not None and abs(settled-immediately)>.55:
+            raise AssertionError(f"Zoom changed after gesture without another touch: {report[-1]}")
     trace=get_trace()
     (OUT/"report.json").write_text(json.dumps({"gestures":report,"events":trace},indent=2))
     measured=[r for r in report if r["before"] is not None and r["settled"] is not None]
