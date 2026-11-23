@@ -64,6 +64,13 @@ public class KhasraZoomTest {
     private void pinch(String name, boolean zoomIn) {
         step("BEFORE " + name);
         UiObject2 target = gestureTarget();
+        // The map has a top toolbar and a bottom parcel panel. UIAutomator's
+        // default pinchClose starts at the outer corners of the target, where
+        // those Android overlays can steal one finger. The pinchOpen starts
+        // centrally, which explains the previous test's one-sided pass.
+        // Restrict both gestures to the clear, central map canvas.
+        target.setGestureMarginsPercentage(0.18f, 0.27f, 0.18f, 0.27f);
+        step("GESTURE_AREA " + name + " " + target.getVisibleBounds());
         if (zoomIn) {
             target.pinchOpen(0.65f, 850);
         } else {
