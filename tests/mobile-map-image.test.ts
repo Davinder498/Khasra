@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   imageCorners, imageWindowForBounds, imageWindowUrl,
   sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange,
+  imageWindowCoversBounds, needsDetailImage, detailImageAllowed,
 } from '../shared/map-image';
 
 const village=[75.400,31.200,75.455,31.236] as const;
@@ -37,6 +38,23 @@ describe('single WMS image used for an Android camera viewport',()=>{
     expect(shouldRefreshImageForCameraChange(true,false)).toBe(true); // real pinch or pan
     expect(shouldRefreshImageForCameraChange(false,true)).toBe(true); // Fit or selected parcel
     expect(shouldRefreshImageForCameraChange(true,true)).toBe(true);
+  });
+  it('never displays an old zoomed-in WMS rectangle as a tiny floating map',()=>{
+    const village=[75.40,31.20,75.46,31.24] as const;
+    const detail=imageWindowForBounds([75.419,31.212,75.425,31.219],.35)!;
+    expect(needsDetailImage(village,[75.419,31.212,75.425,31.219])).toBe(true);
+    expect(detailImageAllowed(detail,village)).toBe(true);
+    expect(imageWindowCoversBounds(detail,[75.419,31.212,75.425,31.219],.015)).toBe(true);
+    expect(imageWindowCoversBounds(detail,[75.41,31.205,75.44,31.235],.015)).toBe(false);
+    // Zooming out to see the village must revert to the fixed overview.
+    expect(needsDetailImage(village,[75.40,31.20,75.46,31.24])).toBe(false);
+    expect(needsDetailImage(village,[75.39,31.19,75.47,31.25])).toBe(false);
+  });
+  it('retains source integrity and refuses off-village detail imagery',()=>{
+    const village=[75.40,31.20,75.46,31.24] as const;
+    expect(needsDetailImage(village,[75.48,31.25,75.49,31.26])).toBe(false);
+    expect(detailImageAllowed(imageWindowForBounds([75.8,31.8,75.9,31.9])!,village)).toBe(false);
+    expect(imageWindowCoversBounds(imageWindowForBounds(village)!,village)).toBe(true);
   });
   it('refreshes the viewport after enough zoom/pan without reloading every small movement',()=>{
     const image=imageWindowForBounds([...village],.16)!;
