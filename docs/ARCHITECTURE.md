@@ -1,3 +1,11 @@
+## Live original Karam overlay — initial additional villages (2026-11-22)
+
+The `VillageMap.measurementTilePath` is exposed for the existing source-backed `LENGTH_KRM` image only when the exact live directory GIS identity has source evidence. The allowlist currently contains Nanoharni (`0808904533628011`), Chuharpur (`0808700200428279`), and Sadhpur (`0201600602337507`), with Sadhpur original WMS overlay evidence recorded in [run 45086783888](https://github.com/Davinder498/Khasra/actions/runs/45086783888). For on-demand selected villages the metadata route returns the same fixed overlay URL only after the normal live bounds/image check. The village-tile route gates overlay requests on the exact source-backed GIS identity and continues fixing WMS layer, style, CRS, dimensions and source hostname.
+
+The Android already has a Karam toggle; no new screen or UI redesign. These are original source-drawn map annotations, not structured numeric edge lengths. Unchecked villages still do not advertise that layer. Further coverage should use a bounded, source-validated, preferably lazy capability check so it does not delay opening the normal live map. No change to private imports or publication/backup controls.
+
+---
+
 # Faster live map opening (2026-11-22)
 
 The first hosted Sadpur cold test took ~3.19 s for metadata and ~2.73 s for a single WMS tile (remote US-based GitHub runner, not phone timings). The Android app previously downloaded its own center map tile, then mounted MapLibre, which fetched the actual tiles again. Android now mounts MapLibre **immediately after trustworthy metadata** and relies on MapLibre's native rendering/error events; it no longer makes the redundant 256px WMS preflight. The map spinner remains until MapLibre reports fully rendered, and the existing source-error/saved-map fallback logic remains inside native map callbacks.
