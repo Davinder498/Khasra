@@ -1,3 +1,11 @@
+## Faster and safer Android cadastral image handover (2026-11-23)
+
+Khasra now downloads each sharper live Punjab Bhunaksha image **once** to a temporary device cache and then displays that complete local image through MapLibre. This removes the previous serial remote prefetch plus second possible native network download and prevents the blank first frame observed during a direct-URL experiment. The village overview remains visible during network outages or slow government responses, and zoom position is still native and independent of image loading. The request delay after the gesture remains 180 ms rather than 300 ms.
+
+Khasra/ Karam text stays government-drawn; all source GIS-identity, geographic restrictions, and image limits are preserved. Old temporary map image files are bounded/cleaned; ownership, parcel data and backups are unaffected. Test-only timings separate source download completion from local native rendering; no claim has been made that Khasra is faster than the government's own website until comparable real-device results exist. Issue #31 is still open for final field acceptance.
+
+---
+
 ## Pending Android pinch zoom regression — source-image handover (2026-11-22)
 
 The owner supplied a live Uggi-1 Android video showing zooming out to a tiny clipped WMS rectangle, large flickering parcel numbers, and delayed map coverage even after PR #30. This is user-facing failure of source-image coverage, not the owner misunderstanding the controls. The Android map now keeps a whole-village overview behind a temporarily staged, preloaded detail image and falls back to the overview as soon as the current detail ceases to cover the visible map. Stale detail requests cannot replace a newer zoom position. Karam and cadastral base use matching geographic image bounds and only one visible scale at a time. The labels remain original Punjab source text. Real two-finger Android gesture acceptance is mandatory; do not state resolved based only on TypeScript/Expo CI.

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   imageCorners, imageWindowForBounds, imageWindowUrl,
@@ -69,4 +70,19 @@ describe('single WMS image used for an Android camera viewport',()=>{
     expect(windowContainsEnough(image,[75.46,31.20,75.48,31.22])).toBe(false);
     expect(imageWindowForBounds([...village],.16)?.bounds[0]).toBeLessThan(village[0]);
   });
+  it('downloads each detail WMS image once to a complete local file before native display',()=>{
+    const source=readFileSync(new URL('../mobile/App.tsx',import.meta.url),'utf8');
+    // The MapLibre source must load a complete local file, never a second
+    // network request or a half-downloaded PNG.
+    expect(source).toContain('File.downloadFileAsync(');
+    expect(source).toContain('selectedDetailEntry!.baseUri');
+    expect(source).toContain('downloadedAt:Date.now()');
+    expect(source).not.toMatch(/\bImage\.prefetch\s*\(/);
+    expect(source).toContain('onDidFinishRenderingFrameFully');
+    expect(source).toContain('nativeImageRequest.current');
+    expect(source).toContain("type:'image_requested'");
+    expect(source).toContain("type:'detail_native_rendered'");
+    expect(source).toContain('},180);');
+  });
+
 });

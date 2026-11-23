@@ -31,16 +31,25 @@ export default async function handler(request:Request) {
       viewport[2]-viewport[0]>0.7||viewport[3]-viewport[1]>0.7)
       throw new Error('Invalid geographic map window');
   }catch{return fail(400,'Use a selected village and valid geographic image window.');}
+  // One directory lookup for the common on-demand path. Previously every
+  // zoom image also made an unnecessary published-registry Supabase request.
+  // The GIS identity and boundary still come only from server-side records
+  // and the official BhuNaksha extent, never untrusted phone coordinates.
   let gisCode:string,area:Bounds;
+  const startedAt=Date.now();
   try{
-    const published=await getVillage(id);
-    const approved=published?presentMap(published):null;
-    if(published&&approved?.available&&approved.bounds){
-      gisCode=published.gis_code;area=approved.bounds;
-    }else{
-      const directory=await getDirectoryVillage(id);
-      if(!directory)return fail(404,'Village not found.');
-      gisCode=directory.gis_code;
+    const directory=await getDirectoryVillage(id);
+    if(!directory)return fail(404,'Village not found.');
+    gisCode=directory.gis_code;
+    let publishedBounds:Bounds|null=null;
+    if(directory.map_status==='raster_verified'){
+      const published=await getVillage(id);
+      const approved=published?presentMap(published):null;
+      if(published?.gis_code===gisCode&&approved?.available&&approved.bounds)
+        publishedBounds=approved.bounds;
+    }
+    if(publishedBounds)area=publishedBounds;
+    else{
       const extent=await onDemandBounds(gisCode);
       if(!extent)return fail(409,'The selected village has no usable live map.');
       area=extent;
@@ -63,6 +72,7 @@ export default async function handler(request:Request) {
     state:'03',gis_code:gisCode,SRS:'EPSG:4326',BBOX:viewport.join(','),
     WIDTH:String(width),HEIGHT:String(height),
   }))url.searchParams.set(key,value);
+  const sourceStartedAt=Date.now();
   try{
     const response=await fetch(url,{
       redirect:'error',signal:AbortSignal.timeout(22_000),
@@ -82,6 +92,8 @@ export default async function handler(request:Request) {
     return new Response(bytes,{headers:{
       'Content-Type':'image/png','Cache-Control':'no-store',
       'X-Content-Type-Options':'nosniff',
+      // Public performance diagnostics only; no parcel or owner identifiers.
+      'Server-Timing':`lookup;dur=${sourceStartedAt-startedAt},wms;dur=${Date.now()-sourceStartedAt}`,
     }});
   }catch(error){
     return fail(error instanceof Error&&error.name==='TimeoutError'?504:502,

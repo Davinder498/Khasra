@@ -45,6 +45,12 @@ describe('single selected-village live WMS viewport',()=>{
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toBe('image/png');
     expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Server-Timing')).toMatch(
+      /^lookup;dur=\d+,wms;dur=\d+$/,
+    );
+    // Non-published villages must not perform the old extra registry read.
+    expect(calls.mock.calls.filter(([u])=>
+      new URL(String(u)).hostname.endsWith('.supabase.co'))).toHaveLength(1);
     const remote=calls.mock.calls.map(([u])=>new URL(String(u)))
       .find(x=>x.pathname==='/WMS')!;
     expect(remote.hostname).toBe('gisbhunaksha.punjab.gov.in');

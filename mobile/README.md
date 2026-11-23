@@ -1,3 +1,15 @@
+## Single-download local WMS image handover (2026-11-23)
+
+PR #34 speeds up original-source detail refresh while preserving PR #32 camera stability. A direct-URL-only ImageSource experiment could emit a fully-rendered-frame event before its remote PNG finished: the first Android emulator screenshot briefly showed a blank map. **That experiment was not accepted.**
+
+The Android viewer now downloads the original WMS PNG **once** with Expo FileSystem into a bounded app-private temporary cache, then passes its `file://` URI and immutable geographic corners into MapLibre. The viewer keeps the whole-village overview until the complete local image has been attached/rendered; an early frame event receives a short local-decode safety delay before switching. On a new gesture the previous download is cancelled, and completed stale responses cannot override the current view. Up to eight temporary source images are retained; old files are discarded. No owner/parcel data or geometry is cached this way.
+
+The source remains the live Punjab Bhunaksha WMS, and Karam requests use the original matching geographic extent when enabled. Failed/time-out downloads leave the previous overview available. The new build requires `expo-file-system ~57.0.7` already in Expo SDK 57's dependency graph. The server now resolves the directory before an unnecessary published-registry lookup for on-demand villages and includes bounded public `Server-Timing` values.
+
+Test APKs record `image_requested` (download begins), `image_downloaded`, and `detail_native_rendered`. The new `imageRefresh.medianMs` measures *network download + local native render*, unlike the old ~5.6 s *post-prefetch* interval, so these values are not identical baselines. Physical Uggi-1 rapid pinch/pan, native screenshot pairs, Karam toggle, source outage and actual same-network official-site comparison are necessary before claiming final performance parity or closing issue #31.
+
+---
+
 ## Automated physical Android zoom test (issue #31)
 
 This uses **AndroidX UI Automator's real two-finger pinch gestures** on the Android phone connected to your Windows PC over Android Studio Wi-Fi debugging. The script does **not** require a USB cable, screen recording, root access or Expo Metro development server.

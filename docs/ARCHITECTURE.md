@@ -1,3 +1,13 @@
+## One-copy verified WMS image handover in Android (2026-11-23)
+
+After PR #32, Android zoom was stable but native map sharpening was slow. A direct remote MapLibre `ImageSource` experiment exposed a blank-first-frame problem: a `onDidFinishRenderingFrameFully` callback alone does **not** guarantee that a newly inserted remote source bitmap is ready. The accepted candidate therefore fetches each source PNG **once** via Expo FileSystem, stores it as an app-private temporary `file://` URI, and gives that local URI to native MapLibre only after the download has completed and passed bounded size checks. A short local decode handover delay supplements the native fully-rendered-frame event while the permanent overview stays visible; the exact geographic image window/coordinates and one fully opaque source label set are preserved.
+
+Downloading tasks use AbortController cancellation and generation checks so a new gesture supersedes stale requests. The temporary raster cache is bounded (8 completed files), and only public cadastral and original optional Karam PNGs enter it; no owner/parcel results are persisted. Karam overlay and base PNGs share the same original WMS geographic extent. Network timeouts never remove the permanent village overview. The final acceptance test must inspect images, not just camera telemetry.
+
+The image backend resolves the public village directory first for common on-demand villages; raster-verified published bounds are used only when published and directory GIS identities match. Otherwise the official BhuNaksha extent continues to determine allowed request bounds. `Server-Timing` reports the time spent on directory/extent checking and upstream WMS rendering without exposing parcel or owner values. No Netlify caching/rights policies or backup-import scope were changed. Documentation and tests are synchronized with code.
+
+---
+
 ## Android staged live-image zoom fallback (2026-11-22)
 
 The owner's Uggi-1 phone video after PR #30 proves that a dynamically bounded WMS image can shrink to a tiny rectangle or become clipped when zoom-out outruns the next request. A 1024-pixel WMS image also enlarges its source-drawn labels during a deeper pinch until it is replaced at the new scale. The previous camera-only fix did not solve source coverage.
