@@ -105,7 +105,7 @@ export default function App() {
   const overviewWindow=useMemo(()=>
     current?.bounds?imageWindowForBounds(current.bounds):null,
     [current?.village.id,current?.bounds]);
-  const selectedDetail=detailWindow?.id===current?.village.id?detailWindow.window:null;
+  const selectedDetail=detailWindow&&detailWindow.id===current?.village.id?detailWindow.window:null;
   const showDetail=Boolean(selectedDetail&&detailCovered&&detailRendered);
   const showingSaved=mapMode==='saved'&&savedMap!==null;
   const karamPath=current?.measurementTilePath??lazyKaramPath;
