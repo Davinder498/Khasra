@@ -58,72 +58,25 @@ def snapshot(name):
         subprocess.run(ADB+["exec-out","screencap","-p"],check=True,stdout=f,timeout=30)
     (OUT/f"{name}.xml").write_text(ET.tostring(screen_xml(),encoding="unicode"),encoding="utf-8")
 
-def touch_device():
-    """Find the real Linux multitouch device and its hardware coordinate range."""
-    adb("root",timeout=30)
-    adb("wait-for-device",timeout=30)
-    raw=adb("shell","getevent","-lp",timeout=30)
-    (OUT/"touch-device.txt").write_text(raw,encoding="utf-8")
-    for match in re.finditer(r"add device \d+:\s*(/dev/input/event\d+)(.*?)(?=add device \d+:|\Z)",raw,re.S):
-        path,block=match.groups()
-        # getevent -lp emits symbolic ABS_MT_* labels (unlike -p which
-        # emits hexadecimal codes); Android versions vary between the two.
-        required=(("ABS_MT_POSITION_X","0035"),("ABS_MT_POSITION_Y","0036"),
-                  ("ABS_MT_TRACKING_ID","0039"),("ABS_MT_SLOT","002f"))
-        if all(any(token in block for token in pair) for pair in required):
-            x=re.search(r"(?:ABS_MT_POSITION_X|0035)\s*:\s*value.*?max\s+(\d+)",block)
-            y=re.search(r"(?:ABS_MT_POSITION_Y|0036)\s*:\s*value.*?max\s+(\d+)",block)
-            if x and y and int(x.group(1))>0 and int(y.group(1))>0:
-                return path,int(x.group(1)),int(y.group(1))
-    raise RuntimeError("Android emulator has no usable Linux multitouch input device")
+def run_pinch(center_x,center_y,zoom_in):
+    """Inject real Android two-pointer gestures through AOSP Monkey.
 
-def run_pinch(device,cx,cy,scale_x,zoom_in):
-    """Inject actual Linux ABS_MT contacts, not emulator console text events."""
-    start,end=(round(50*scale_x),round(270*scale_x)) if zoom_in else (
-        round(270*scale_x),round(50*scale_x))
-    # A single adb shell runs the entire gesture to avoid per-frame ADB delays.
-    # Each EV_SYN/SYN_REPORT is sent only after both contacts have moved.
-    script="""#!/system/bin/sh
-dev="$1"
-cx="$2"; cy="$3"; start="$4"; finish="$5"
-ev() { sendevent "$dev" "$1" "$2" "$3"; }
-ev 3 47 0
-ev 3 57 50
-ev 3 53 $((cx-start))
-ev 3 54 "$cy"
-ev 1 330 1
-ev 0 0 0
-ev 3 47 1
-ev 3 57 51
-ev 3 53 $((cx+start))
-ev 3 54 "$cy"
-ev 0 0 0
-i=1
-while [ "$i" -le 20 ]; do
-    d=$((start+(finish-start)*i/20))
-    ev 3 47 0
-    ev 3 53 $((cx-d))
-    ev 3 54 "$cy"
-    ev 3 47 1
-    ev 3 53 $((cx+d))
-    ev 3 54 "$cy"
-    ev 0 0 0
-    sleep 0.07
-    i=$((i+1))
-done
-ev 3 47 0
-ev 3 57 -1
-ev 3 47 1
-ev 3 57 -1
-ev 1 330 0
-ev 0 0 0
-"""
-    local=OUT/"native-pinch.sh"
+    Raw Linux sendevent on the emulator's virtio touch node did not reach
+    the app. AOSP's PinchZoom script injects multi-pointer MotionEvents using
+    Android's InputManager in the foreground activity.
+    """
+    start,end=(55,260) if zoom_in else (260,55)
+    script=("type=user\ncount=1\nspeed=1.0\nstart data >>\n"+
+        "PinchZoom({},{},{},{},{},{},{},{},25)\n".format(
+            center_x-start,center_y,center_x-end,center_y,
+            center_x+start,center_y,center_x+end,center_y))
+    local=OUT/"monkey-pinch.txt"
     local.write_text(script,encoding="utf-8")
-    subprocess.run(ADB+["push",str(local),"/data/local/tmp/khasra-pinch.sh"],
+    subprocess.run(ADB+["push",str(local),"/sdcard/khasra-pinch.txt"],
                    check=True,capture_output=True,timeout=25)
-    adb("shell","sh","/data/local/tmp/khasra-pinch.sh",
-        device,str(cx),str(cy),str(start),str(end),timeout=40)
+    result=adb("shell","monkey","--throttle","50","-f",
+               "/sdcard/khasra-pinch.txt","1",timeout=45)
+    (OUT/"monkey-output.txt").write_text(result,encoding="utf-8")
 
 def last_zoom(events):
     zooms=[e["zoom"] for e in events if e.get("type")=="camera"
@@ -154,12 +107,10 @@ def run():
     gestures_after=sum(1 for e in get_trace() if e.get("type")=="camera" and e.get("userInteraction"))
     if gestures_after<=gestures_before:
         raise RuntimeError("Native map did not recognize preflight single-finger pan; touch test cannot proceed")
-    device,maxx,maxy=touch_device()
     report=[]
     for idx,zoom_in in enumerate([True,True,False,False,True,False]):
         before=last_zoom(get_trace())
-        run_pinch(device,round(center[0]*maxx/w),round(center[1]*maxy/h),
-                  maxx/w,zoom_in)
+        run_pinch(center[0],center[1],zoom_in)
         time.sleep(2)
         immediately=last_zoom(get_trace())
         snapshot(f"{idx+1:02d}-{'in' if zoom_in else 'out'}")
@@ -168,8 +119,7 @@ def run():
         report.append({"direction":"in" if zoom_in else "out",
                        "before":before,"immediately":immediately,"settled":settled})
         if idx==0 and (before is None or settled is None or settled<=before+.12):
-            raise AssertionError("Native two-finger pinch was not delivered to map; input device: "+device+
-                                 "; test evidence preserved")
+            raise AssertionError("Native Monkey two-finger pinch was not delivered to map; test evidence preserved")
         if immediately is not None and settled is not None and abs(settled-immediately)>.55:
             raise AssertionError(f"Zoom changed after gesture without another touch: {report[-1]}")
     trace=get_trace()
