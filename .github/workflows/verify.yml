@@ -20,6 +20,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm run build
+      - name: OpenLayers real browser startup and rendered pixel check
+        run: node scripts/test-openlayers-startup.mjs
   mobile-typecheck:
     runs-on: ubuntu-latest
     steps:

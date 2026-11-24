@@ -14,6 +14,7 @@ declare global {
  interface Window {
   ReactNativeWebView?:{postMessage:(message:string)=>void};
   khasraPilotUpdate?:(message:unknown)=>void;
+  khasraPilotHello?:()=>void;
  }
 }
 const q=new URLSearchParams(location.search);
@@ -22,12 +23,22 @@ const status=document.getElementById('pilot-status')!;
 function post(type:string,more:Record<string,unknown>={}){
  window.ReactNativeWebView?.postMessage(JSON.stringify({type,village,...more}));
 }
-function error(text:string){status.textContent=text;post('error');}
+let state:'loading'|'initialized'|'ready'|'error'='loading';
+let errorMessage='';
+function report(next:typeof state){state=next;document.documentElement.dataset.mapState=next;post(next,next==='error'?{message:errorMessage}:{});}
+window.khasraPilotHello=()=>{if(state!=='loading')post(state,state==='error'?{message:errorMessage}:{});};
+function error(text:string){errorMessage=text;status.textContent=text;report('error');}
+status.textContent='Loading original cadastral map…';
+async function metadata(id:string){
+ const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),30000);
+ try{const response=await fetch('/api/villages/map?village='+encodeURIComponent(id),{signal:controller.signal});
+  if(!response.ok)throw Error('Village metadata HTTP '+response.status+'.');
+  return await response.json();
+ }finally{clearTimeout(timer);}
+}
 async function start(){
  if(!village)throw Error('Select a village from the Android app.');
- const response=await fetch('/api/villages/map?village='+encodeURIComponent(village),{signal:AbortSignal.timeout(30000)});
- if(!response.ok)throw Error('Live map metadata unavailable.');
- const data=await response.json();
+ const data=await metadata(village);
  const bounds=pilotFit(data?.bounds);
  if(data?.village?.id!==village||!data?.available||!bounds)throw Error('Live map unavailable.');
  // OpenLayers owns the image lifecycle and viewport overscan. No permanent
@@ -54,12 +65,15 @@ async function start(){
  const view=new View({projection:'EPSG:3857',minZoom:12,maxZoom:19,enableRotation:false});
  const map=new Map({target:'pilot-map',layers:[baseLayer,karamLayer,selectedLayer],view,
    controls:[],interactions:interactions({altShiftDragRotate:false,pinchRotate:false})});
- let displayed=false;
- base.on('imageloadend',()=>{
-  if(!displayed){displayed=true;status.textContent='';post('ready');}
+ let displayed=false,baseLoaded=false;
+ base.on('imageloadend',()=>{baseLoaded=true;});
+ map.on('rendercomplete',()=>{
+  if(baseLoaded&&!displayed&&state!=='error'){
+   displayed=true;status.textContent='';report('ready');
+  }
  });
  base.on('imageloaderror',()=>{
-  if(!displayed)error('Live map could not be loaded.');
+  if(!displayed)error('Original cadastral image could not be loaded.');
   else post('refresh-error');
  });
  karam.on('imageloaderror',()=>post('karam-error'));
@@ -70,7 +84,17 @@ async function start(){
  const fit=(b:number[],parcel=false)=>view.fit(transformExtent(b,'EPSG:4326','EPSG:3857'),{
   padding:parcel?[80,55,190,55]:[24,24,55,24],duration:displayed?350:0,maxZoom:19,
  });
- map.updateSize();fit(bounds);
+ // Android WebView can initially report a zero-sized target. Fit only once
+ // it has an actual layout; later resize events never reset camera position.
+ let fitted=false;
+ const resize=()=>{
+  map.updateSize();const size=map.getSize();
+  if(!fitted&&size&&size[0]>0&&size[1]>0){fitted=true;fit(bounds);}
+ };
+ const observer=typeof ResizeObserver==='function'?new ResizeObserver(resize):null;
+ observer?.observe(document.getElementById('pilot-map')!);
+ window.addEventListener('resize',resize);
+ requestAnimationFrame(resize);
  let plot:string|null=null,lastFit=0;
  window.khasraPilotUpdate=(message)=>{
   if(!message||typeof message!=='object')return;
@@ -90,7 +114,7 @@ async function start(){
    if(b)fit(b,m.parcel===true);
   }
  };
- post('initialized');
- window.addEventListener('pagehide',()=>{window.khasraPilotUpdate=undefined;map.dispose();},{once:true});
+ report('initialized');
+ window.addEventListener('pagehide',()=>{observer?.disconnect();window.removeEventListener('resize',resize);window.khasraPilotUpdate=undefined;window.khasraPilotHello=undefined;map.dispose();},{once:true});
 }
-void start().catch(()=>error('Live map could not be opened.'));
+void start().catch(e=>error(e instanceof Error&&/^Village metadata HTTP \d{3}\.$/.test(e.message)?e.message:'Live map could not be initialized.'));
