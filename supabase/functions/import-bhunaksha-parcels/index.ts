@@ -1,4 +1,5 @@
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
+import {parseBackupInventory} from "./inventory.ts";
 
 type DB = ReturnType<typeof createClient>;
 type Control = {village_id:string;enabled:boolean;auto_advance:boolean;phase:string;inventory_count:number|null;pilot_max_details:number;max_requests_per_run:number};
@@ -51,7 +52,7 @@ async function sourceError(db:DB,c:Control,reason:string,global:boolean){
    next_attempt_at:new Date(Date.now()+Math.min(3600000,600000*Math.pow(2,attempts-1))).toISOString()
  });
  if(global)await updateControl(db,{enabled:false,phase:"review",last_error:reason});
- else if(quarantined)await updateControl(db,{phase:"review",last_error:reason});
+ else if(quarantined)await updateControl(db,{enabled:false,phase:"review",last_error:reason});
  else await updateControl(db,{last_error:reason});
  return json({status:global?"globally_paused":quarantined?"village_needs_review":"retry_later",error:reason,village_id:c.village_id,attempts},global?503:200);
 }
@@ -96,13 +97,7 @@ async function work(db:DB,c:Control){
  if(c.phase==="inventory"){
   try{
    const data=await upstream("getMapPlots",village.gis_code);
-   if(!data||!Array.isArray(data.id)||!Array.isArray(data.kide)||
-      data.id.length!==data.kide.length||data.id.length<1||data.id.length>10000||
-      new Set(data.id).size!==data.id.length)throw new Error("Invalid inventory shape/size");
-   const rows=data.id.map((id:unknown,i:number)=>{
-    if(typeof id!=="string"||!id||typeof data.kide[i]!=="string"||data.kide[i].length>128)throw new Error("Invalid source feature identity");
-    return {village_id:c.village_id,source_plot_id:id,plot_no_raw:data.kide[i],source_ordinal:i+1};
-   });
+   const rows=parseBackupInventory(data).map(row=>({village_id:c.village_id,...row}));
    for(let i=0;i<rows.length;i+=150){
     const {error}=await db.from("parcel_import_inventory").upsert(rows.slice(i,i+150),{onConflict:"village_id,source_plot_id",ignoreDuplicates:true});
     if(error)throw error;
@@ -123,7 +118,7 @@ async function work(db:DB,c:Control){
  const waiting=await countStatus(db,c.village_id,"queued");
  if(failed>0){
   await updateQueue(db,c.village_id,{status:"review",last_error:"Unresolved source feature failures"});
-  await updateControl(db,{phase:"review",last_error:"Unresolved source feature failures"});
+  await updateControl(db,{enabled:false,phase:"review",last_error:"Unresolved source feature failures"});
   return json({status:"village_needs_review",failed,village_id:c.village_id});
  }
  if(waiting===0)return reconcile(db,c);
@@ -191,7 +186,7 @@ async function work(db:DB,c:Control){
   }
   if(reviewError){
    await updateQueue(db,c.village_id,{status:"review",last_error:reviewError});
-   await updateControl(db,{phase:"review",last_error:reviewError});
+   await updateControl(db,{enabled:false,phase:"review",last_error:reviewError});
    return json({status:"village_needs_review",village_id:c.village_id,error:reviewError,saved_this_run:saved});
   }
   if(throttleError){
