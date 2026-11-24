@@ -1,3 +1,13 @@
+## Opt-in Android OpenLayers comparison (2026-11-24)
+
+The owner reports boundary lines temporarily look highlighted/thickened on pan and pinch despite acceptable download speed. The test build uses OpenLayers ImageWMS with 1.5 viewport overscan, rather than manually switching whole-village and detail MapLibre images. It uses a dedicated first-party WebView page, the same controlled village-image endpoint (EPSG:4326, bounded image sizes), existing source Karam layer and source parcel-highlight tiles. The geographic display projection is EPSG:3857, not a claim of reproducing Punjab's native coordinate convention exactly.
+
+Only an explicit Android build with EXPO_PUBLIC_KHASRA_OPENLAYERS_TEST=1 selects the test renderer. Normal builds still use MapLibre; existing native village selection, parcel REST lookup, details and search remain unchanged. The hosted page must be deployed before the test build can render it; it sends only bounded tap coordinates and readiness through a restricted native bridge, never ownership records. No direct device requests to Punjab, database changes, or backup publishing. Initial source failures offer Retry; detail refresh errors are not a claim of fallback parity. The existing native backup mode remains unchanged, but automatic emergency fallback in the OpenLayers pilot is not yet implemented.
+
+Acceptance: compare physical Uggi-1 with official Bhunaksha, same phone/network. Check repeated pinch in/out and pan in all four directions, boundary thickness/flash, label duplication, Karam alignment and toggle, Fit, parcel tap/highlight, khasra search, details, slow/failed source and switching villages. Keep issue #31 open until real-device visuals pass. Do not permanently replace MapLibre until approved.
+
+After the pilot HTML page is deployed to the production Khasra site, from the repository root on Windows use git fetch origin, switch to the test branch (or main after merge), then cd mobile, pnpm install --frozen-lockfile, set $env:EXPO_PUBLIC_KHASRA_OPENLAYERS_TEST='1', and pnpm exec expo run:android --variant release --device. USB debugging works. Remove-Item Env:EXPO_PUBLIC_KHASRA_OPENLAYERS_TEST then rebuild to return to MapLibre. Confirm the map footer says OpenLayers test. CI alone does not establish actual Android WebView gesture success.
+
 ## Single-download local WMS image handover (2026-11-23)
 
 PR #34 speeds up original-source detail refresh while preserving PR #32 camera stability. A direct-URL-only ImageSource experiment could emit a fully-rendered-frame event before its remote PNG finished: the first Android emulator screenshot briefly showed a blank map. **That experiment was not accepted.**
