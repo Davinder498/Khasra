@@ -598,7 +598,7 @@ export default function App() {
               {showKaram?'✓ Karam labels':'Show Karam labels'}</Text>
           </Pressable>}
           <Pressable style={styles.pill} onPress={()=>{
-            if(openLayersTest&&!showingSaved)setPilotFit({seq:++pilotFitSeq.current,bounds:bounds!,parcel:false});
+            if(openLayersTest&&!showingSaved)setPilotFit({seq:++pilotFitSeq.current,bounds:current.bounds!,parcel:false});
             else {
               pendingCameraAction.current=true;
               camera.current?.fitBounds(bounds!,{
