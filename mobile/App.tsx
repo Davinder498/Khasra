@@ -9,6 +9,7 @@ import { Camera, ImageSource, Layer, Map, RasterSource, type CameraRef, type Lng
 import type { Village, VillageMap, KaramAvailability } from '../shared/villages';
 import { apiBase, readApi } from './api';
 import { VillagePicker } from './VillagePicker';
+import { OpenLayersPilot, type PilotFitRequest } from './OpenLayersPilot';
 import { cadastralRasterPaint } from '../shared/raster-paint';
 import { findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
 import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, imageWindowCoversBounds, needsDetailImage, detailImageAllowed, imageWindowKey, type LiveImageWindow } from '../shared/map-image';
@@ -60,6 +61,9 @@ function InfoRow({label,value}: {label:string;value:string|number|null|undefined
 
 export default function App() {
   const camera=useRef<CameraRef>(null);
+  const openLayersTest=process.env.EXPO_PUBLIC_KHASRA_OPENLAYERS_TEST==='1';
+  const [pilotFit,setPilotFit]=useState<PilotFitRequest|null>(null);
+  const pilotFitSeq=useRef(0);
   const cameraRefreshTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const imageRequestGeneration=useRef(0);
   const nativeImageRequest=useRef<{villageId:string;key:string;started:number;downloadedAt?:number}|null>(null);
@@ -152,7 +156,7 @@ export default function App() {
     imageRevealTimer.current=null;
     nativeImageRequest.current=null;
     pendingCameraAction.current=false;
-    setDetailWindow(null);setDetailCovered(false);setDetailRendered(false);
+    setDetailWindow(null);setDetailCovered(false);setDetailRendered(false);setPilotFit(null);
     setLazyKaramPath(null);
     setSelected(village);setMetadata(null);setParcel(null);setMatches([]);setKhasra('');
     setShowKaram(false);setSavedMap(null);setSavedSelection(null);setMapMode('live');setRendered(false);
@@ -216,8 +220,11 @@ export default function App() {
     setRecent(previous=>[found.khasra,...previous.filter(x=>x!==found.khasra)].slice(0,8));
     if(openDetails)setScreen('parcel');
     else if(found.bounds&&screen==='map'){
-      pendingCameraAction.current=true;
-      camera.current?.fitBounds(found.bounds,{padding:{top:80,right:55,bottom:190,left:55},duration:400});
+      if(openLayersTest&&!showingSaved)setPilotFit({seq:++pilotFitSeq.current,bounds:found.bounds,parcel:true});
+      else {
+        pendingCameraAction.current=true;
+        camera.current?.fitBounds(found.bounds,{padding:{top:80,right:55,bottom:190,left:55},duration:400});
+      }
     }
   }
   async function findAt(lon:number,lat:number) {
@@ -327,7 +334,12 @@ export default function App() {
         <View style={styles.mapTabDisabled}><Text style={styles.mapTabDisabledText}>Satellite · later</Text></View>
       </View>
       <View style={styles.mapArea}>
-        {mapStatus==='ready'&&current?.available&&bounds&&
+        {mapStatus==='ready'&&current?.available&&bounds&&openLayersTest&&!showingSaved&&
+          <OpenLayersPilot key={`${selected!.id}-${attempt}`} village={selected!.id}
+            karam={Boolean(lengthTiles)} plot={highlighted?.plotId??null} fit={pilotFit}
+            onReady={()=>setRendered(true)} onTap={(lon,lat)=>void findAt(lon,lat)}
+            onError={()=>{setMapError('The OpenLayers test map could not be loaded.');setMapStatus('error');}}/>}
+        {mapStatus==='ready'&&current?.available&&bounds&&(!openLayersTest||showingSaved)&&
           <Map key={`${selected!.id}-${attempt}-${mapMode}`} testID="village-map"
             style={StyleSheet.absoluteFill} mapStyle={mapStyle} dragPan touchZoom doubleTapZoom
             touchRotate={false} touchPitch={false}
@@ -586,10 +598,13 @@ export default function App() {
               {showKaram?'✓ Karam labels':'Show Karam labels'}</Text>
           </Pressable>}
           <Pressable style={styles.pill} onPress={()=>{
-            pendingCameraAction.current=true;
-            camera.current?.fitBounds(bounds!,{
-              padding:{top:24,right:24,bottom:55,left:24},duration:350,
-            });
+            if(openLayersTest&&!showingSaved)setPilotFit({seq:++pilotFitSeq.current,bounds:bounds!,parcel:false});
+            else {
+              pendingCameraAction.current=true;
+              camera.current?.fitBounds(bounds!,{
+                padding:{top:24,right:24,bottom:55,left:24},duration:350,
+              });
+            }
           }}><Text style={styles.pillText}>Fit map</Text></Pressable>
         </View>}
         {rendered&&mapStatus==='ready'&&<View style={styles.selectionPanel}>
@@ -616,7 +631,7 @@ export default function App() {
             </View>}
         </View>}
       </View>
-      <Text style={styles.mapSource}>{showingSaved?'Kisaan saved source copy':'Live: Punjab BhuNaksha'} · Cadastral viewing only. Not a legal boundary survey.</Text>
+      <Text style={styles.mapSource}>{showingSaved?'Kisaan saved source copy':openLayersTest?'Live: Punjab BhuNaksha · OpenLayers test':'Live: Punjab BhuNaksha'} · Cadastral viewing only. Not a legal boundary survey.</Text>
     </View>}
 
     {screen==='search'&&<ScrollView contentContainerStyle={styles.searchPage} keyboardShouldPersistTaps="handled">
