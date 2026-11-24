@@ -1,3 +1,9 @@
+## OpenLayers test startup recovery (2026-11-24)
+
+The owner reported no map rendered on the physical Android test. PR #37's existing Android gesture workflow was for the MapLibre baseline, not proof of the experimental OpenLayers path. The test WebView now has an explicitly sized container, lets its own loading/error page remain visible, waits for a nonzero map layout, waits for OpenLayers render completion after a base image load, and replays readiness on the native bridge handshake. A startup deadline reports the failed stage; initial HTTP failures are surfaced, not hidden behind an indefinite spinner. The browser smoke test serves a synthetic map through the actual built pilot page and verifies rendered dark pixels and bridge readiness using mobile-sized Chromium. This is not a real Android WebView or live Punjab visual parity test.
+
+Require successful CI and hosted pilot deployment before another physical build. Confirm the actual pilot HTML and JavaScript load on the production site; HTTP 200 alone is not enough. Preserve the MapLibre baseline, no data/import changes. If the test build fails, record the new on-screen error; do not assert that rendering has been fixed until verified on the phone.
+
 ## Opt-in Android OpenLayers comparison (2026-11-24)
 
 The owner reports boundary lines temporarily look highlighted/thickened on pan and pinch despite acceptable download speed. The test build uses OpenLayers ImageWMS with 1.5 viewport overscan, rather than manually switching whole-village and detail MapLibre images. It uses a dedicated first-party WebView page, the same controlled village-image endpoint (EPSG:4326, bounded image sizes), existing source Karam layer and source parcel-highlight tiles. The geographic display projection is EPSG:3857, not a claim of reproducing Punjab's native coordinate convention exactly.
