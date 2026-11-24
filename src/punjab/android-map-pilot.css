@@ -1,0 +1,3 @@
+html,body,#pilot-map{margin:0;width:100%;height:100%;overflow:hidden;background:#f9f5e8;touch-action:none;}
+#pilot-status{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font:14px system-ui;color:#244f35;text-align:center;}
+#pilot-status:empty{display:none;}
