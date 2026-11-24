@@ -338,7 +338,7 @@ export default function App() {
           <OpenLayersPilot key={`${selected!.id}-${attempt}`} village={selected!.id}
             karam={Boolean(lengthTiles)} plot={highlighted?.plotId??null} fit={pilotFit}
             onReady={()=>setRendered(true)} onTap={(lon,lat)=>void findAt(lon,lat)}
-            onError={()=>{setMapError('The OpenLayers test map could not be loaded.');setMapStatus('error');}}/>}
+            onError={message=>{setMapError(message);setMapStatus('error');}}/>}
         {mapStatus==='ready'&&current?.available&&bounds&&(!openLayersTest||showingSaved)&&
           <Map key={`${selected!.id}-${attempt}-${mapMode}`} testID="village-map"
             style={StyleSheet.absoluteFill} mapStyle={mapStyle} dragPan touchZoom doubleTapZoom
@@ -579,7 +579,7 @@ export default function App() {
             accessibilityLabel="Khasra zoom test target"
             testID="khasra-zoom-test-target"
             style={StyleSheet.absoluteFill}/>}
-        {(mapStatus==='loading'||(mapStatus==='ready'&&!rendered))&&
+        {(mapStatus==='loading'||(mapStatus==='ready'&&!rendered&&(!openLayersTest||showingSaved)))&&
           <View style={styles.mapOverlay}><ActivityIndicator size="large" color={GREEN}/>
             <Text style={styles.overlayText}>Loading {mapMode==='saved'?'saved':'live BhuNaksha'} cadastral map…</Text></View>}
         {mapStatus==='unavailable'&&<View style={styles.mapOverlay}>
