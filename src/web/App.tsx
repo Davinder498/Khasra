@@ -9,9 +9,10 @@ import { MapCanvas, type FitRequest } from './MapCanvas';
 import { Action, dateOnly, ParcelDetails } from './ParcelDetails';
 import { fieldKey, loadFields, makeSavedField, readSavedFieldAt, updateFields, type FieldVillage, type SavedField } from '../../shared/my-fields';
 import { MyFields, fieldStorage } from './MyFields';
+import { VillageOwnerSearch } from './VillageOwnerSearch';
 import { VillagePicker } from './VillagePicker';
 
-type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner' | 'fields';
+type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner' | 'owner-villages' | 'fields';
 type MapLoad =
   | { phase: 'loading' | 'unavailable' }
   | { phase: 'error'; message: string }
@@ -22,6 +23,8 @@ type Lookup = { status: 'idle' | 'loading' | 'ready' | 'no_hit' } | { status: 'e
 export function App() {
   const [screen, setScreen] = useState<Screen>('home');
   const [selected, setSelected] = useState<FieldVillage | null>(null);
+  const [ownerVillage, setOwnerVillage] = useState<FieldVillage | null>(null);
+  const villageForOwner = ownerVillage ?? selected;
   const [attempt, setAttempt] = useState(0);
   const [mapLoad, setMapLoad] = useState<MapLoad>({ phase: 'loading' });
   const [rendered, setRendered] = useState(false);
@@ -105,6 +108,7 @@ export function App() {
 
   function selectVillage(village: FieldVillage, restored?: LiveParcel) {
     setSelected(village);
+    setOwnerVillage(null);
     setParcel(restored ?? null);
     setMatches([]);
     setKhasra('');
@@ -145,7 +149,8 @@ export function App() {
   }
 
   function back() {
-    if (screen === 'parcel') navigate('map');
+    if (screen === 'owner-villages') navigate('owner');
+    else if (screen === 'parcel') navigate('map');
     else if (screen === 'villages' && selected) navigate('map');
     else navigate('home');
   }
@@ -259,11 +264,11 @@ export function App() {
     });
   }
 
-  const ownerParcel = parcel?.villageId === selected?.id ? parcel : null;
+  const ownerParcel = parcel?.villageId === villageForOwner?.id ? parcel : null;
   const villageContext = selected ? `${selected.tehsil.name} · ${selected.district.name}` : '';
   const title = {
     home: 'Kisaan', villages: 'Select location', map: selected?.name ?? 'Village map',
-    search: 'Search by khasra', parcel: `Khasra ${parcel?.khasra ?? ''}`, owner: 'Parcel ownership', fields: 'My Fields · ਮੇਰੇ ਖੇਤ',
+    search: 'Search by khasra', parcel: `Khasra ${parcel?.khasra ?? ''}`, owner: 'Search by owner', 'owner-villages': 'Choose village', fields: 'My Fields · ਮੇਰੇ ਖੇਤ',
   }[screen];
 
   return <div className="app">
@@ -290,7 +295,7 @@ export function App() {
         <Action icon="🗺️" title="View village map" sub="Select a district, tehsil and village" onClick={() => navigate('villages')} />
         <Action icon="⌕" title="Search by khasra number" sub="Find a specific parcel of land" onClick={showSearch} />
         <Action icon="▱" title="My Fields · ਮੇਰੇ ਖੇਤ" sub="Open your saved fields" onClick={() => navigate('fields')} />
-        <Action icon="♙" title="Find an owner on a parcel" sub="Search a parcel’s BhuNaksha ownership entries" onClick={() => navigate('owner')} />
+        <Action icon="♙" title="Search by owner" sub="Find matching parcels in a village" onClick={() => navigate('owner')} />
         <Action icon="◷" title="My recent searches"
           sub={recent.length ? recent.slice(0, 2).join(' · ') : 'Your recent khasra selections this session'} onClick={showSearch} />
         <p className="small-notice home-note">Live source: Punjab BhuNaksha. Information is provisional. Check official revenue records for legal purposes.</p>
@@ -301,7 +306,13 @@ export function App() {
       error={lookup.status === 'error' ? lookup.message : myFields.error}
       opening={lookup.status === 'loading'} open={openField} remove={removeField} find={() => navigate('villages')} />}
 
-    {screen === 'villages' && <VillagePicker onSelect={selectVillage} onClose={back} />}
+    {(screen === 'villages' || screen === 'owner-villages') &&
+      <VillagePicker onClose={back} onSelect={village => {
+        if (screen === 'owner-villages') {
+          setOwnerVillage(village);
+          navigate('owner');
+        } else selectVillage(village);
+      }} />}
 
     {selected && <main className="map-page" hidden={screen !== 'map'}>
       <div className="map-tabs"><span>Cadastral map</span><span>Satellite · later</span></div>
@@ -401,20 +412,18 @@ export function App() {
 
     {screen === 'owner' && <main className="scroll-page">
       <div className="content-width search-content">
-        <section className="owner-search data-card">
-          <h2>{ownerParcel ? 'Search the selected parcel' : 'Choose a parcel'}</h2>
-          <p className="muted">Open a parcel’s Ownership tab to search the names recorded by Punjab BhuNaksha.</p>
-          {ownerParcel && <button type="button" className="main-button" onClick={() => {
-            setParcelInitialTab('owners');
-            navigate('parcel');
-          }}>Open ownership for Khasra {ownerParcel.khasra}</button>}
-          <button type="button" className="secondary-button" onClick={showSearch}>Find a parcel by khasra</button>
-          <button type="button" className="secondary-button" onClick={() => showMap()}>Choose a parcel on the map</button>
-        </section>
+        {villageForOwner ? <VillageOwnerSearch key={villageForOwner.id} village={villageForOwner}
+          changeVillage={() => navigate('owner-villages')}
+          onParcel={found => selectVillage(villageForOwner, found)} />
+          : <button type="button" className="main-button" onClick={() => navigate('owner-villages')}>Choose a village</button>}
+        {ownerParcel && <button type="button" className="secondary-button" onClick={() => {
+          setParcelInitialTab('owners');
+          navigate('parcel');
+        }}>Open ownership for Khasra {ownerParcel.khasra}</button>}
       </div>
     </main>}
 
-    {screen !== 'villages' && <nav className="nav-bar" aria-label="Main navigation">
+    {screen !== 'villages' && screen !== 'owner-villages' && <nav className="nav-bar" aria-label="Main navigation">
       {([
         { id: 'home', label: 'Home', icon: '⌂' }, { id: 'map', label: 'Map', icon: '▱' },
         { id: 'search', label: 'Khasra', icon: '⌕' }, { id: 'owner', label: 'Owner', icon: '♙' },

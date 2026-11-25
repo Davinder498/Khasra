@@ -48,6 +48,21 @@ const server=createServer(async(req,res)=>{
   if(u.pathname==='/api/punjab/parcel-search')return json({
    results:[{khasra:parcel.khasra,plotId:parcel.plotId},{khasra:parcel.khasra,plotId:'plot-2'}],
   });
+  if(u.pathname==='/api/punjab/village-owners'){
+   assert.equal(req.method,'POST');
+   const chunks=[];
+   for await (const chunk of req) chunks.push(chunk);
+   const input=JSON.parse(Buffer.concat(chunks).toString());
+   if(input.village===other.id)return json({available:false});
+   assert.equal(input.village,village);
+   const checkedAt=parcel.checkedAt;
+   if(input.name==='ਟੈਸਟ') return json({available:true,checkedAt,nextOffset:null,
+    items:parcel.owners.map((owner,i)=>({key:String(i).repeat(64),fullName:owner.fullName}))});
+   assert.equal(input.ownerKey,'0'.repeat(64));
+   return json({available:true,checkedAt,nextOffset:null,items:[
+    {khasra:parcel.khasra,plotId:'plot-2',records:[{share:'1/7',khewat:'57'}]},
+   ]});
+  }
   if(u.pathname==='/api/punjab/parcel-detail'){
    assert.equal(u.searchParams.get('village'),village);
    assert.equal(u.searchParams.get('khasra'),parcel.khasra);
@@ -154,9 +169,28 @@ try{
   input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
 
  await call('Page.navigate',{url:'http://127.0.0.1:'+port+'/'});
- await click('Find an owner on a parcel');
- await waitFor(()=>hasText('Choose a parcel'),'owner search requires a parcel');
- await click('Choose a parcel on the map');
+ await click('Search by owner');
+ await click('Choose a village');
+ await click('Search village');
+ await fill('.village-input','uggi');
+ await click('ਉੱਗੀ-2');
+ await fill('#village-owner-name','ਟੈਸਟ');
+ await click('Search owners');
+ await waitFor(()=>hasText('Owner search is not available yet for this village'),'incomplete ownership coverage');
+ await click('Change village');
+ await click('Search village');
+ await fill('.village-input','uggi');
+ await click('ਉੱਗੀ-1');
+ await fill('#village-owner-name','ਟੈਸਟ');
+ await click('Search owners');
+ await waitFor(()=>hasText('Choose a recorded name'),'owner candidate results');
+ await click(parcel.owners[0].fullName);
+ await waitFor(()=>hasText('Recorded share 1/7 · Khewat 57'),'recorded share for the selected name');
+ await click('View on map');
+ await click('View parcel details');
+ assert.equal(parcelDetailRequests.at(-1),'plot-2','duplicate khasra opens the exact selected plot');
+ await click('⌂Home');
+ await click('View village map');
  await click('Jalandhar');
  await click('Nakodar');
  await waitFor(()=>hasText('Showing 1–2 of 2'), 'district and tehsil results');

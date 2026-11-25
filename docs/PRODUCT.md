@@ -1,3 +1,7 @@
+## Village-first BhuNaksha owner search
+
+Choose a village, or use the village already open on the map. Enter part of the owner's name, choose the full recorded family name, then see the matching parcels and recorded shares. Results use saved BhuNaksha records from villages with reconciled parcel inventories and ownership imports. Opening a parcel on the map fetches the live BhuNaksha record using the exact village, khasra, and plot ID. The results preserve separate entries and shares, even when khasra labels repeat. An unavailable village is labelled separately from a village with zero matching names.
+
 ## Find an owner within a parcel
 
 On Android and web, open a parcel’s Ownership tab to search the full owner text supplied by live Punjab BhuNaksha. A name or part of a family name narrows the entries while preserving BhuNaksha’s matching full names and recorded shares, khewat numbers, field areas and land types. Separate entries stay separate. The Owner screen can open the currently selected parcel or help the user choose one.
