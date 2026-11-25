@@ -1,3 +1,9 @@
+## Web app for Android workflow review (2026-11-24)
+
+The Netlify root app mirrors the Android home, village picker, cadastral map, khasra search, parcel details and ownership views, recent selections and owner-search status. Developers can compare those screens at desktop and phone widths with the same live Punjab BhuNaksha data. Source Karam imagery appears only where the API finds it. The existing Android pilot remains available at its dedicated path.
+
+---
+
 ## Opt-in Android OpenLayers comparison (2026-11-24)
 
 The owner reports boundary lines temporarily look highlighted/thickened on pan and pinch despite acceptable download speed. The test build uses OpenLayers ImageWMS with 1.5 viewport overscan, rather than manually switching whole-village and detail MapLibre images. It uses a dedicated first-party WebView page, the same controlled village-image endpoint (EPSG:4326, bounded image sizes), existing source Karam layer and source parcel-highlight tiles. The geographic display projection is EPSG:3857, not a claim of reproducing Punjab's native coordinate convention exactly.

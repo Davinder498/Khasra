@@ -1,3 +1,9 @@
+## Standalone Netlify web app (2026-11-24)
+
+The React app at the site root uses the same first-party village, Karam, parcel and saved-map contracts as Android. OpenLayers renders the permanent whole-village image and requests a sharper, bounded image after a settled gesture. A detail image replaces the overview only while it covers the viewport. When Karam is enabled, the base and annotation images use the same geographic window. The site keeps its map mounted when reviewing a parcel so returning to the map preserves the view. The Android WebView pilot has a separate entry point.
+
+---
+
 ## Opt-in Android OpenLayers comparison (2026-11-24)
 
 The owner reports boundary lines temporarily look highlighted/thickened on pan and pinch despite acceptable download speed. The test build uses OpenLayers ImageWMS with 1.5 viewport overscan, rather than manually switching whole-village and detail MapLibre images. It uses a dedicated first-party WebView page, the same controlled village-image endpoint (EPSG:4326, bounded image sizes), existing source Karam layer and source parcel-highlight tiles. The geographic display projection is EPSG:3857, not a claim of reproducing Punjab's native coordinate convention exactly.

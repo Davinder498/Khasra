@@ -15,3 +15,14 @@
   port = 8888
   autoLaunch = false
   framework = "vite"
+
+# The browser app loads scripts from its own built assets.
+[[headers]]
+  for = "/"
+  [headers.values]
+    Content-Security-Policy = "script-src 'self'; object-src 'none'; base-uri 'self'"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Content-Security-Policy = "script-src 'self'; object-src 'none'; base-uri 'self'"
