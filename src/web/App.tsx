@@ -38,6 +38,7 @@ export function App() {
   const mapMetadata = mapLoad.phase === 'live' || mapLoad.phase === 'saved' ? mapLoad.metadata : null;
   const saved = mapLoad.phase === 'saved' ? mapLoad.saved : null;
   const mapReady = rendered && Boolean(mapMetadata?.bounds);
+  const findingParcel = mapReady && !saved && lookup.status === 'loading';
   const villageId = selected?.id;
 
   useEffect(() => {
@@ -281,7 +282,7 @@ export function App() {
             }}>Fit map</button>
             {karamError && <p className="karam-error" role="status">{karamError}</p>}
           </div>
-          <div className="selection-panel">
+          {!findingParcel && <div className="selection-panel">
             {saved ? <>
               <p className="backup-notice">Saved map · May be outdated. Original Karam and ownership details are not included.</p>
               {savedSelection ? <>
@@ -289,8 +290,7 @@ export function App() {
                 <p className="muted">Saved map area: {savedSelection.mapAreaRaw ?? 'Not available'} (source units unverified)</p>
               </> : <p className="muted">Tap a saved parcel to see its recorded khasra and map area.</p>}
               <p className="backup-notice">Source checks: {dateOnly(saved.metadata.oldestSourceCheck)}–{dateOnly(saved.metadata.latestSourceCheck)}. Verify official records.</p>
-            </> : lookup.status === 'loading' ? <p className="muted" role="status">Finding parcel in BhuNaksha…</p>
-              : parcel ? <>
+            </> : parcel ? <>
                 <h2>Khasra {parcel.khasra}</h2>
                 <p className="muted">Area from BhuNaksha: {parcel.areaRaw ?? 'Not available'} (source units not confirmed)</p>
                 <button type="button" className="main-button" onClick={() => navigate('parcel')}>View parcel details →</button>
@@ -300,7 +300,13 @@ export function App() {
                   : lookup.status === 'error' ? lookup.message : 'Tap inside a field to view its live information.'}</p>
                 <button type="button" className="text-button inline-search" onClick={showSearch}>⌕ Search a khasra number</button>
               </>}
-          </div>
+          </div>}
+          {findingParcel && <div className="parcel-lookup-overlay">
+            <div className="parcel-lookup-card" role="status">
+              <span className="spinner" aria-hidden="true" />
+              <p>Finding parcel from BhuNaksha…</p>
+            </div>
+          </div>}
         </>}
       </div>
       <p className="map-source">{saved ? 'Kisaan saved source copy' : 'Live: Punjab BhuNaksha'} · Cadastral viewing only. Not a legal boundary survey.</p>

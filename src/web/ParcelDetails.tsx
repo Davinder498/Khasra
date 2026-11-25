@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { LiveParcel } from '../../shared/client-api';
+import { formatEstimatedMapArea, type LiveParcel } from '../../shared/client-api';
 
 export const dateOnly = (date: string | null | undefined) => date?.slice(0, 10) ?? 'Unknown';
 
@@ -24,6 +24,7 @@ export function ParcelDetails({ parcel, hasKaram, onMap }: {
     { id: 'details', title: 'Land details' }, { id: 'owners', title: 'Ownership' }, { id: 'more', title: 'More' },
   ] as const;
   const [tab, setTab] = useState<typeof tabs[number]['id']>('details');
+  const mapAreaEstimate = formatEstimatedMapArea(parcel.estimatedMapAreaSqFt);
 
   return <main className="scroll-page">
     <div className="content-width detail-content">
@@ -40,11 +41,13 @@ export function ParcelDetails({ parcel, hasKaram, onMap }: {
         </section>
         <dl className="data-card">
           <InfoRow label="Khasra number" value={parcel.khasra} />
-          <InfoRow label="Map area (raw)" value={parcel.mapAreaRaw} />
+          <InfoRow label="Map area (BhuNaksha value)" value={parcel.mapAreaRaw} />
+          <InfoRow label="Estimated map area" value={mapAreaEstimate} />
           <InfoRow label="Formatted area (source)" value={parcel.formattedAreaRaw} />
           <InfoRow label="Khewat" value={parcel.owners[0]?.khewat} />
           <InfoRow label="Number of ownership entries" value={parcel.owners.length} />
         </dl>
+        {mapAreaEstimate && <p className="small-notice">Square-foot estimate from the mapped boundary. Verify the recorded area with the Punjab Revenue Department.</p>}
         <Action title="Original Karam annotations" icon="📏"
           sub={hasKaram ? 'View original BhuNaksha Karam labels on the map' : 'Original Karam markings may not be available for this village'}
           onClick={() => onMap(true)} />

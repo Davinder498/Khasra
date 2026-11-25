@@ -16,6 +16,7 @@ export interface LiveParcel {
   khasra: string;
   areaRaw: string | null;
   mapAreaRaw: string | null;
+  estimatedMapAreaSqFt?: number | null;
   formattedAreaRaw: string | null;
   owners: LiveOwner[];
   ownershipAvailable: boolean;
@@ -23,6 +24,14 @@ export interface LiveParcel {
   bounds: Bounds | null;
   checkedAt: string;
   notice: string;
+}
+
+const squareFootFormat = new Intl.NumberFormat('en-CA', { maximumFractionDigits: 0 });
+
+export function formatEstimatedMapArea(squareFeet: number | null | undefined): string | null {
+  if (typeof squareFeet !== 'number' || !Number.isFinite(squareFeet) || squareFeet <= 0) return null;
+  if (squareFeet < 1) return 'Less than 1 sq ft';
+  return squareFootFormat.format(squareFeet) + ' sq ft';
 }
 
 export interface KhasraMatch { plotId: string; khasra: string }

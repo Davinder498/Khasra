@@ -135,6 +135,30 @@ button:focus-visible, input:focus-visible, .map-canvas:focus-visible { outline: 
 .zoom-controls { position: absolute; right: 10px; top: 60px; display: grid; gap: 5px; }
 .zoom-controls button { min-width: 40px; font-size: 18px; padding: 4px; }
 .karam-error { align-self: flex-start; flex-basis: 100%; width: fit-content; max-width: calc(100% - 48px); color: #805b13; background: white; border-radius: 8px; padding: 8px; font-size: 12px; }
+.parcel-lookup-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  pointer-events: none;
+}
+.parcel-lookup-card {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 22px 24px;
+  border-radius: 14px;
+  background: white;
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 18px #163d2c33;
+  color: #1e5037;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+}
+.parcel-lookup-card .spinner { width: 36px; height: 36px; border-width: 4px; }
 .selection-panel { position: absolute; bottom: 10px; left: 10px; right: 10px; width: auto; max-width: 520px; display: grid; gap: 4px; padding: 12px 14px; border-radius: 12px; background: white; border: 1px solid var(--border); box-shadow: 0 2px 7px #163d2c22; }
 .selection-panel h2 { font-size: 15px; }
 .selection-panel .main-button { width: 100%; margin-top: 5px; }

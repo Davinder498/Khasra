@@ -13,9 +13,10 @@ const district={code:'04',name:'Jalandhar'};
 const tehsil={code:'005',name:'Nakodar'};
 const uggi={id:village,name:'ਉੱਗੀ-1',code:'0808904533628011',district,tehsil,aliases:[{name:'Uggi-1',type:'human_reviewed'}]};
 const other={...uggi,id:'565eb9e2-e822-4a13-826a-fdac55f6a2d6',name:'ਉੱਗੀ-2',aliases:[]};
-const parcel={villageId:village,plotId:'plot-1',khasra:'10//21',bounds,areaRaw:'5',checkedAt:'2026-11-24',
+const parcel={villageId:village,plotId:'plot-1',khasra:'10//21',bounds,areaRaw:'5',mapAreaRaw:'4046.856422321362',estimatedMapAreaSqFt:43559.99,checkedAt:'2026-11-24',
   ownershipAvailable:true,owners:[{fullName:'Fixture Owner',share:'1/7'}],notice:'Fixture source notice'};
 let requested=0, metadata=0, overlayRequests=0, detailRequests=0, failImage=false;
+let finishParcelLookup;
 const dist=resolve('dist');
 const server=createServer(async(req,res)=>{
  try{
@@ -35,7 +36,10 @@ const server=createServer(async(req,res)=>{
    return json({village:uggi,available:true,bounds,tilePath:'/api/punjab/village-tiles'});
   }
   if(u.pathname==='/api/villages/karam')return json({available:true,measurementTilePath:'/api/punjab/village-tiles?overlay=length-krm'});
-  if(u.pathname==='/api/punjab/parcel-at')return json(parcel);
+  if(u.pathname==='/api/punjab/parcel-at'){
+   await new Promise(resolve=>{finishParcelLookup=resolve;});
+   return json(parcel);
+  }
   if(u.pathname==='/api/punjab/parcel-search')return json({
    results:[{khasra:parcel.khasra,plotId:parcel.plotId},{khasra:parcel.khasra,plotId:'plot-2'}],
   });
@@ -163,7 +167,19 @@ try{
    return {x:b.x+b.width/2,y:b.y+b.height*.43};})()`);
  await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[tap]});
  await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await waitFor(()=>hasText('Finding parcel from BhuNaksha…'),'parcel lookup loading status');
+ assert(await evaluate(`(() => {
+   const map = document.querySelector('.map-area').getBoundingClientRect();
+   const card = document.querySelector('.parcel-lookup-card').getBoundingClientRect();
+   return Math.abs(map.x + map.width / 2 - card.x - card.width / 2) < 2 &&
+     Math.abs(map.y + map.height / 2 - card.y - card.height / 2) < 2;
+ })()`),'Parcel lookup card should be centered above the map');
+ await waitFor(()=>typeof finishParcelLookup==='function','parcel request received by fixture');
+ finishParcelLookup();
  await click('View parcel details');
+ assert.equal(await hasText('Finding parcel from BhuNaksha…'),false);
+ await waitFor(async()=>await hasText('Map area (BhuNaksha value)')&&await hasText('43,560 sq ft'),
+   'original area and square-foot estimate');
  await click('Ownership');
  await waitFor(async()=>await hasText('Fixture Owner')&&await hasText('1/7'),'ownership and recorded share');
  await click('⌕Khasra');
