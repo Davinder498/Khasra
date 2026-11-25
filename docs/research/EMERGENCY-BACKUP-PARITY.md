@@ -8,10 +8,11 @@ The live Android source remains Punjab BhuNaksha. Private import and public emer
 - Offline-source delivery: keep the public gate closed until permitted; implement saved tap, exact khasra search, parcel details, ownership and highlight from the same snapshot, with clear last-checked dates; test with all BhuNaksha requests blocked. Owner-name cross-parcel search is not a current live capability.
 - Refresh: retain last known usable snapshot; never replace it with a failed or partial fetch. Establish per-village reconciliation, refresh schedule, source backoff and unresolved exception reporting.
 
-## Current blockage
-Kohlian returned the generic invalid inventory error twice; the current source shape is unknown. Keep the existing retry delay and three-attempt review gate. Do not mark an empty response as proof of no parcels, skip a blocked village, raise source request limits, or loosen source identity validation. This change makes diagnostics structural and stops exhausted workers cleanly; it does not claim the underlying source error has been resolved. After CI, deploy the two-file function bundle with the existing authentication configuration, verify the active district and lease, then diagnose the next authorized retry or reviewed re-run.
+## Kohlian inventory diagnosis before the 2026-11-24 handoff
 
-Run `scripts/operations/emergency-backup-coverage.sql` privately against the dedicated Khasra database. It reports counts only; no owner names or raw source payloads. A base checkpoint is not full emergency readiness. No changes to live Android, public access, source rate limits or storage are made here.
+Kohlian initially returned a generic inventory error twice. The importer now reports structural reasons and retains the retry delay and three-attempt review gate. An empty list leaves source availability unresolved.
+
+Run `scripts/operations/emergency-backup-coverage.sql` privately against the dedicated Khasra database for the latest village-by-village progress.
 
 ## 2026-11-24 operator and imagery pilot
 - Version 9 reported three empty source inventories for Kohlian, which also lacks source bounds and a positive directory availability flag. The one-time `scripts/operations/defer-kohlian-empty-inventory.sql` operator handoff preserves its unresolved review and starts Dalla. No automatic skipping, no completion claim, no source retry-limit change. Revisit the unresolved record before declaring district completeness.
@@ -23,3 +24,11 @@ Exactly one active district and at most one running village are enforced by uniq
 
 ## Bounded throughput increase (2026-11-24)
 Applied migration 20261124033548 to the dedicated Khasra project: current batch cap, Cron gate, and subsequent village handoff default all changed from 10 to 15 parcel requests per minute. The importer still has a single active district, single running village, two concurrent detail requests, existing runtime limit and source cooldown. This is a configuration limit, not guaranteed throughput. Before the increase Dalla had 148/548 completed with zero failed and two temporary connection retries; there were no currently recorded 429/403 errors. Observe completed batches and source errors before further increases; reduce load if upstream throttling or errors rise. No public API or Android change.
+
+## 2026-11-24 private district audit and Nanoharni area correction
+
+The read-only coverage query produces one Gurdaspur snapshot with district totals, per-village gaps for work already started, and the active import. It distinguishes queue stage, reconciliation against source inventories, the saved checkpoint and original Karam coverage. Blank khasra numbers and empty ownership responses are counted separately from retrieval and identity failures. The report includes village names and GIS codes, with aggregate counts for parcel and ownership data.
+
+The snapshot counted 1,203 directory villages and 3,803 source-reconciled parcels across eight villages. Six of the eight have a stored emergency checkpoint. Kohlian and Gunopur each have three empty inventory attempts and remain unresolved. Saidowal Khurd was importing. The district had no independently saved Karam layer and no original structured numeric edge measurements.
+
+The Nanoharni backup includes 688 polygons. Its private database function now returns the stored `map_area_raw` field for the map-area label, matching the live parcel contract. The source also provides a separate `area_raw` field. The backup remains private while source reuse is reviewed.
