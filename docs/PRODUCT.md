@@ -1,3 +1,9 @@
+## Find an owner within a parcel
+
+On Android and web, open a parcel’s Ownership tab to search the full owner text supplied by live Punjab BhuNaksha. A name or part of a family name narrows the entries while preserving BhuNaksha’s matching full names and recorded shares, khewat numbers, field areas and land types. Separate entries stay separate. The Owner screen can open the currently selected parcel or help the user choose one.
+
+The public BhuNaksha map viewer looks up ownership by parcel. Its village plot directory supplies plot IDs and khasra labels. Cross-parcel lookup by owner name requires a BhuNaksha lookup or source-authorized index that covers those parcels.
+
 ## My Fields
 
 From Land details, save a parcel with an optional name in Punjabi or English. **My Fields** on Home shows saved parcels by name, village and khasra. Open a bookmark to fetch current BhuNaksha parcel details and highlight that plot on the village map. Remove a bookmark from the list.

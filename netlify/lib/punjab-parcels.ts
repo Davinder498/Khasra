@@ -89,7 +89,7 @@ export interface OwnerRecord {
   fieldArea: string | null;
 }
 function value(line: string, key: string) {
-  const match=line.match(new RegExp('(?:^|\\n)'+key+':\\s*([^\\r\\n]*)'));
+  const match=line.match(new RegExp('(?:^|\\n)'+key+':[^\\S\\r\\n]*([^\\r\\n]*)'));
   return match?.[1]?.trim().slice(0,300) || null;
 }
 export function parseOwners(info: unknown): OwnerRecord[] {

@@ -14,7 +14,10 @@ const tehsil={code:'005',name:'Nakodar'};
 const uggi={id:village,name:'ਉੱਗੀ-1',code:'0808904533628011',district,tehsil,aliases:[{name:'Uggi-1',type:'human_reviewed'}]};
 const other={...uggi,id:'565eb9e2-e822-4a13-826a-fdac55f6a2d6',name:'ਉੱਗੀ-2',aliases:[]};
 const parcel={villageId:village,plotId:'plot-1',khasra:'10//21',bounds,areaRaw:'5',mapAreaRaw:'4046.856422321362',estimatedMapAreaSqFt:43559.99,checkedAt:'2026-11-24',
-  ownershipAvailable:true,owners:[{fullName:'Fixture Owner',share:'1/7'}],notice:'Fixture source notice'};
+  ownershipAvailable:true,owners:[
+    {fullName:'ਟੈਸਟ ਸਿੰਘ ਪੁੱਤਰ ਕਰਤਾਰ ਸਿੰਘ ਪੋਤਰਾ ਸੇਵਾ ਸਿੰਘ',share:'1/7',khewat:'57',fieldArea:'2 ਕਨਾਲ',landType:'Agricultural'},
+    {fullName:'ਟੈਸਟ ਸਿੰਘ ਪੁੱਤਰ ਮੋਹਨ ਸਿੰਘ ਪੋਤਰਾ ਬਾਵਾ ਸਿੰਘ',share:'1/3',khewat:'89'},
+  ],notice:'Fixture source notice'};
 let requested=0, metadata=0, overlayRequests=0, detailRequests=0, failImage=false;
 let finishParcelLookup;
 let failParcelDetail=false;
@@ -151,7 +154,9 @@ try{
   input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
 
  await call('Page.navigate',{url:'http://127.0.0.1:'+port+'/'});
- await click('View village map');
+ await click('Find an owner on a parcel');
+ await waitFor(()=>hasText('Choose a parcel'),'owner search requires a parcel');
+ await click('Choose a parcel on the map');
  await click('Jalandhar');
  await click('Nakodar');
  await waitFor(()=>hasText('Showing 1–2 of 2'), 'district and tehsil results');
@@ -206,7 +211,19 @@ try{
  await click('Save · ਸੰਭਾਲੋ');
  await waitFor(()=>hasText('Saved to My Fields'),'named saved field');
  await click('Ownership');
- await waitFor(async()=>await hasText('Fixture Owner')&&await hasText('1/7'),'ownership and recorded share');
+ await waitFor(()=>hasText('Showing 2 of 2 BhuNaksha entries'),'unfiltered ownership entries');
+ await fill('#owner-name','ਟੈਸਟ ਸਿੰਘ');
+ await waitFor(()=>hasText('Showing 2 of 2 BhuNaksha entries'),'same first name keeps both families visible');
+ await fill('#owner-name','ਸੇਵਾ  ਸਿੰਘ');
+ await waitFor(async()=>await hasText(parcel.owners[0].fullName) && await hasText('2 ਕਨਾਲ') && await hasText('1/7') &&
+   !(await hasText(parcel.owners[1].fullName)), 'grandfather name filters to the matching ownership details');
+ await fill('#owner-name','No such owner');
+ await waitFor(()=>hasText('No matching owner name'),'empty name search');
+ await click('Clear name search');
+ await waitFor(()=>hasText(parcel.owners[1].fullName),'clearing the filter restores all entries');
+ await click('♙Owner');
+ await click('Open ownership for Khasra 10//21');
+ await waitFor(()=>hasText('Search owner or family name'),'Owner shortcut opens Ownership tab');
  await click('⌕Khasra');
  await fill('#khasra','10//21');
  await click('⌕ Search khasra');
@@ -258,6 +275,6 @@ try{
  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
  assert(await evaluate('document.documentElement.scrollWidth<=innerWidth'),'Desktop layout overflows horizontally');
  assert.deepEqual(errors,[]);
- console.log('Web app rendered the cadastral map and Karam, opened parcel details, reopened exact bookmarks after a reload and recovered after a failed image.');
+ console.log('Web app rendered the cadastral map and Karam, filtered BhuNaksha owners by family name, reopened exact bookmarks after a reload and recovered after a failed image.');
 }catch(e){console.error(e);process.exitCode=1;}
 finally{ws?.close();chrome?.kill();server.close();await sleep(300);await rm(profile,{recursive:true,force:true}).catch(()=>{});}

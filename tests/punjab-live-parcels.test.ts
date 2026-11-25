@@ -75,6 +75,10 @@ describe('Live-first Kisaan Punjab parcel adapter',()=>{
      landType:'Agricultural',fieldArea:'2 ਕਨਾਲ 4 ਮਰਲਾ'},
   ]);
   expect(parseOwners('')).toEqual([]);
+  expect(parseOwners('Owner Name:  \r\nOwner Share: 1/2')).toEqual([]);
+  expect(parseOwners('Owner Name: Test C\r\nOwner Share:  \r\nKhewat No: 8')).toEqual([
+   {fullName:'Test C',share:null,khewat:'8',landType:null,fieldArea:null},
+  ]);
   expect(safeParcel({...source,info:''},code,plotId,khasra).ownershipAvailable).toBe(false);
   expect(safeParcel(source,code,plotId,khasra).ownerShareScopeVerified).toBe(false);
   expect(JSON.stringify(safeParcel(source,code,plotId,khasra))).not.toContain('onerror');

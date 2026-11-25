@@ -205,7 +205,8 @@ button:focus-visible, input:focus-visible, .map-canvas:focus-visible { outline: 
 .owner-index { font-size: 12px; color: var(--muted); font-weight: 700; margin-top: 7px; }
 .owner-name { font-size: 17px; overflow-wrap: anywhere; }
 .owner-search { gap: 12px; padding: 22px; }
-.owner-icon { color: var(--green); font-size: 37px; }
+.owner-filter { gap: 8px; padding-block: 12px; }
+.owner-filter .text-button { min-height: 44px; justify-self: start; }
 
 .saved-field {
   display: grid;
