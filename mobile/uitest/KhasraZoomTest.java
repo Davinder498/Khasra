@@ -39,6 +39,23 @@ public class KhasraZoomTest {
         return found;
     }
 
+    private UiObject2 villageMapAction() {
+        long deadline = SystemClock.elapsedRealtime() + 45000;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            // The emulator's launcher can show an ANR over the already-open app.
+            // Dismiss only this known system dialog and still require Khasra's home.
+            UiObject2 launcherAlert = device.findObject(
+                By.text("Pixel Launcher isn't responding").pkg("android"));
+            if (launcherAlert != null) {
+                required(By.text("Wait").pkg("android"), 1500,
+                    "Pixel Launcher dialog could not be dismissed").click();
+            }
+            UiObject2 action = device.wait(Until.findObject(By.text("View village map")), 1000);
+            if (action != null) return action;
+        }
+        throw new AssertionError("Khasra home did not open");
+    }
+
     private File evidenceDirectory() {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         File external = context.getExternalFilesDir(null);
@@ -93,7 +110,7 @@ public class KhasraZoomTest {
             Assert.assertNotNull("Khasra launch intent unavailable", launch);
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             context.startActivity(launch);
-            required(By.text("View village map"), 45000, "Khasra home did not open").click();
+            villageMapAction().click();
             required(By.text("Search village"), 25000, "Village search tab unavailable").click();
 
             UiObject2 input = device.wait(Until.findObject(
@@ -113,6 +130,11 @@ public class KhasraZoomTest {
             village.click();
             required(By.text("Fit map"), 100000,
                 "Uggi-1 live map did not render; check the Bhunaksha API").click();
+
+            required(By.desc("Karam labels").checked(true), 45000,
+                "Uggi-1 Karam labels did not default to on").click();
+            required(By.desc("Karam labels").checked(false), 12000,
+                "Karam labels could not be turned off");
 
             SystemClock.sleep(2200);
             gestureTarget();
@@ -139,16 +161,14 @@ public class KhasraZoomTest {
             SystemClock.sleep(2000);
             screenshot("fit-map");
 
-            UiObject2 karam = device.findObject(By.textContains("Show Karam labels"));
-            if (karam != null) {
-                karam.click();
-                SystemClock.sleep(4000);
-                screenshot("karam-visible");
-                pinch("karam-in01", true);
-                pinch("karam-out01", false);
-            } else {
-                step("KARAM_UNAVAILABLE original overlay not offered by source");
-            }
+            required(By.desc("Karam labels").checked(false), 12000,
+                "Karam toggle disappeared").click();
+            required(By.desc("Karam labels").checked(true), 12000,
+                "Karam labels could not be turned back on");
+            SystemClock.sleep(4000);
+            screenshot("karam-visible");
+            pinch("karam-in01", true);
+            pinch("karam-out01", false);
             step("COMPLETE");
         } catch (Throwable problem) {
             try {

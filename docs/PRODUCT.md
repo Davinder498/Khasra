@@ -1,6 +1,6 @@
 ## Web app for Android workflow review (2026-11-24)
 
-The Netlify root app mirrors the Android home, village picker, cadastral map, khasra search, parcel details and ownership views, recent selections and owner-search status. Developers can compare those screens at desktop and phone widths with the same live Punjab BhuNaksha data. Source Karam imagery appears only where the API finds it. The existing Android pilot remains available at its dedicated path.
+The Netlify root app mirrors the Android home, village picker, cadastral map, khasra search, parcel details and ownership views, recent selections and owner-search status. Developers can compare those screens at desktop and phone widths with the same live Punjab BhuNaksha data. Both apps show original Karam imagery by default after the base map is visible, where the API finds it. Users can turn it off for the current session, including while switching villages. The existing Android pilot remains available at its dedicated path.
 
 ---
 

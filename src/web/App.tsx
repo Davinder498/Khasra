@@ -25,7 +25,7 @@ export function App() {
   const [rendered, setRendered] = useState(false);
   const [fit, setFit] = useState<FitRequest | null>(null);
   const [karamAvailable, setKaramAvailable] = useState(false);
-  const [showKaram, setShowKaram] = useState(false);
+  const [showKaram, setShowKaram] = useState(true);
   const [karamError, setKaramError] = useState('');
   const [savedSelection, setSavedSelection] = useState<SavedMapFeature['properties'] | null>(null);
   const [parcel, setParcel] = useState<LiveParcel | null>(null);
@@ -88,7 +88,6 @@ export function App() {
     setMapLoad({ phase: 'loading' });
     setRendered(false);
     setKaramAvailable(false);
-    setShowKaram(false);
     setKaramError('');
     setSavedSelection(null);
     setFit(null);
@@ -208,7 +207,6 @@ export function App() {
     setMapLoad({ phase: 'loading' });
     void readSavedMapAt('', metadata, signal).then(data => {
       if (signal.aborted) return;
-      setShowKaram(false);
       setMapLoad({ phase: 'saved', metadata, saved: data });
     }).catch(() => {
       if (!controller.signal.aborted) setMapLoad({
@@ -260,7 +258,7 @@ export function App() {
       <div className="map-area">
         {mapMetadata?.bounds && <MapCanvas key={`${attempt}:${mapLoad.phase}`}
           id={selected.id} bounds={mapMetadata.bounds} ready={mapReady} saved={saved}
-          showKaram={showKaram} plot={parcel?.plotId ?? null} fit={screen === 'map' ? fit : null}
+          showKaram={mapReady && karamAvailable && showKaram} plot={parcel?.plotId ?? null} fit={screen === 'map' ? fit : null}
           onTap={findAt} onReady={() => setRendered(true)} onError={onMapError} onKaramError={setKaramError} />}
         {(mapLoad.phase === 'loading' || (mapMetadata && !mapReady)) &&
           <div className="map-overlay" role="status"><span className="spinner" aria-hidden="true" />
