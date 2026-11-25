@@ -163,21 +163,34 @@ try{
  await waitFor(()=>detailRequests>initialDetailRequests,'zoom detail request');
  await click('Fit map');
  await sleep(500);
- const tap=await evaluate(`(()=>{const b=document.querySelector('.map-canvas').getBoundingClientRect();
-   return {x:b.x+b.width/2,y:b.y+b.height*.43};})()`);
- await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[tap]});
- await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
- await waitFor(()=>hasText('Finding parcel from BhuNaksha…'),'parcel lookup loading status');
- assert(await evaluate(`(() => {
+ const tapParcel=async()=>{
+  finishParcelLookup=undefined;
+  const tap=await evaluate(`(()=>{const b=document.querySelector('.map-canvas').getBoundingClientRect();
+    return {x:b.x+b.width/2,y:b.y+b.height*.43};})()`);
+  await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[tap]});
+  await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await waitFor(()=>hasText('Finding parcel from BhuNaksha…'),'parcel lookup loading status');
+  await waitFor(()=>typeof finishParcelLookup==='function','parcel request received by fixture');
+ };
+ const cardIsCentered=()=>evaluate(`(() => {
    const map = document.querySelector('.map-area').getBoundingClientRect();
    const card = document.querySelector('.parcel-lookup-card').getBoundingClientRect();
    return Math.abs(map.x + map.width / 2 - card.x - card.width / 2) < 2 &&
      Math.abs(map.y + map.height / 2 - card.y - card.height / 2) < 2;
- })()`),'Parcel lookup card should be centered above the map');
- await waitFor(()=>typeof finishParcelLookup==='function','parcel request received by fixture');
+ })()`);
+ await tapParcel();
+ assert(await cardIsCentered(),'Parcel lookup card should be centered above the map');
+ finishParcelLookup();
+ await waitFor(()=>evaluate('Boolean(document.querySelector(".parcel-result-card"))'),'parcel result card');
+ assert(await cardIsCentered(),'Parcel result card should be centered above the map');
+ assert.equal(await hasText('Finding parcel from BhuNaksha…'),false);
+ await evaluate(`document.querySelector('[aria-label="Close parcel summary"]').click()`);
+ await waitFor(()=>hasText('Tap a parcel on the map'),'dismissed parcel result');
+ await click('Fit map');
+ await sleep(500);
+ await tapParcel();
  finishParcelLookup();
  await click('View parcel details');
- assert.equal(await hasText('Finding parcel from BhuNaksha…'),false);
  await waitFor(async()=>await hasText('Map area (BhuNaksha value)')&&await hasText('43,560 sq ft'),
    'original area and square-foot estimate');
  await click('Ownership');

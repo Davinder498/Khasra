@@ -39,6 +39,7 @@ export function App() {
   const saved = mapLoad.phase === 'saved' ? mapLoad.saved : null;
   const mapReady = rendered && Boolean(mapMetadata?.bounds);
   const findingParcel = mapReady && !saved && lookup.status === 'loading';
+  const parcelResult = mapReady && !saved && lookup.status === 'ready' ? parcel : null;
   const villageId = selected?.id;
 
   useEffect(() => {
@@ -79,6 +80,7 @@ export function App() {
   }, []);
 
   function navigate(next: Screen) {
+    if (next === screen) return;
     lookupController.current?.abort();
     setLookup({ status: 'idle' });
     setScreen(next);
@@ -282,7 +284,7 @@ export function App() {
             }}>Fit map</button>
             {karamError && <p className="karam-error" role="status">{karamError}</p>}
           </div>
-          {!findingParcel && <div className="selection-panel">
+          {!findingParcel && !parcelResult && <div className="selection-panel">
             {saved ? <>
               <p className="backup-notice">Saved map · May be outdated. Original Karam and ownership details are not included.</p>
               {savedSelection ? <>
@@ -290,22 +292,24 @@ export function App() {
                 <p className="muted">Saved map area: {savedSelection.mapAreaRaw ?? 'Not available'} (source units unverified)</p>
               </> : <p className="muted">Tap a saved parcel to see its recorded khasra and map area.</p>}
               <p className="backup-notice">Source checks: {dateOnly(saved.metadata.oldestSourceCheck)}–{dateOnly(saved.metadata.latestSourceCheck)}. Verify official records.</p>
-            </> : parcel ? <>
-                <h2>Khasra {parcel.khasra}</h2>
-                <p className="muted">Area from BhuNaksha: {parcel.areaRaw ?? 'Not available'} (source units not confirmed)</p>
-                <button type="button" className="main-button" onClick={() => navigate('parcel')}>View parcel details →</button>
-              </> : <>
+            </> : <>
                 <h2>Tap a parcel on the map</h2>
                 <p className="muted" aria-live="polite">{lookup.status === 'no_hit' ? 'No parcel found at that point.'
                   : lookup.status === 'error' ? lookup.message : 'Tap inside a field to view its live information.'}</p>
                 <button type="button" className="text-button inline-search" onClick={showSearch}>⌕ Search a khasra number</button>
               </>}
           </div>}
-          {findingParcel && <div className="parcel-lookup-overlay">
-            <div className="parcel-lookup-card" role="status">
+          {(findingParcel || parcelResult) && <div className="parcel-lookup-overlay">
+            {parcelResult ? <section className="parcel-lookup-card parcel-result-card" aria-labelledby="parcel-result-title">
+              <button type="button" className="parcel-result-close" aria-label="Close parcel summary"
+                onClick={() => setLookup({ status: 'idle' })}>×</button>
+              <h2 id="parcel-result-title" aria-live="polite">Khasra {parcelResult.khasra}</h2>
+              <p className="muted">Area from BhuNaksha: {parcelResult.areaRaw ?? 'Not available'} (source units not confirmed)</p>
+              <button type="button" className="main-button" onClick={() => navigate('parcel')}>View parcel details →</button>
+            </section> : <div className="parcel-lookup-card" role="status">
               <span className="spinner" aria-hidden="true" />
               <p>Finding parcel from BhuNaksha…</p>
-            </div>
+            </div>}
           </div>}
         </>}
       </div>

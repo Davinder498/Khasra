@@ -97,6 +97,8 @@ export default function App() {
   const showDetail=Boolean(selectedDetail&&detailCovered&&detailRendered);
   const showingSaved=mapMode==='saved'&&savedMap!==null;
   const findingParcel=rendered&&mapStatus==='ready'&&!showingSaved&&lookupStatus==='loading';
+  const parcelResult=rendered&&mapStatus==='ready'&&!showingSaved&&lookupStatus==='ready'&&
+    parcel?.villageId===selected?.id?parcel:null;
   const karamPath=current?.measurementTilePath??lazyKaramPath;
   const lengthTiles=rendered&&current?.available&&showKaram&&!showingSaved?karamPath:null;
   const highlighted=current?.available&&!showingSaved&&parcel?.villageId===selected?.id?parcel:null;
@@ -600,7 +602,7 @@ export default function App() {
             }
           }}><Text style={styles.pillText}>Fit map</Text></Pressable>
         </View>}
-        {rendered&&mapStatus==='ready'&&!findingParcel&&<View style={styles.selectionPanel}>
+        {rendered&&mapStatus==='ready'&&!findingParcel&&!parcelResult&&<View style={styles.selectionPanel}>
           {showingSaved?<View>
             <Text style={styles.backupNotice}>Saved map · May be outdated. Original Karam and ownership details are not included.</Text>
             {savedSelection?<View>
@@ -608,13 +610,7 @@ export default function App() {
               <Text style={styles.muted}>Saved map area: {savedSelection.mapAreaRaw??'Not available'} (source units unverified)</Text>
             </View>:<Text style={styles.muted}>Tap a saved parcel to see its recorded khasra and map area.</Text>}
             <Text style={styles.backupNotice}>Source checks: {dateOnly(savedMap?.metadata.oldestSourceCheck)}–{dateOnly(savedMap?.metadata.latestSourceCheck)}. Verify official records.</Text>
-          </View>:
-            parcel&&parcel.villageId===selected?.id?<View>
-              <Text style={styles.selectionTitle}>Khasra {parcel.khasra}</Text>
-              <Text style={styles.muted}>Area from BhuNaksha: {parcel.areaRaw??'Not available'} (source units not confirmed)</Text>
-              <Pressable style={styles.mainButton} onPress={()=>{setParcelTab('details');navigate('parcel');}}>
-                <Text style={styles.mainButtonText}>View parcel details   →</Text></Pressable>
-            </View>:<View>
+          </View>:<View>
               <Text style={styles.selectionTitle}>Tap a parcel on the map</Text>
               <Text style={styles.muted}>{lookupStatus==='no_hit'?'No parcel found at that point.':
                 lookupStatus==='error'?lookupError:'Tap inside a field to view its live information.'}</Text>
@@ -622,12 +618,27 @@ export default function App() {
                 <Text style={styles.inlineSearchText}>⌕  Search a khasra number</Text></Pressable>
             </View>}
         </View>}
-        {findingParcel&&<View pointerEvents="none" style={styles.parcelLookupOverlay}>
-          <View style={styles.parcelLookupCard} accessible accessibilityRole="progressbar"
+        {(findingParcel||parcelResult)&&<View pointerEvents={parcelResult?'box-none':'none'} style={styles.parcelLookupOverlay}>
+          {parcelResult?<View style={[styles.parcelLookupCard,styles.parcelResultCard]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close parcel summary"
+              style={styles.parcelResultClose} onPress={()=>setLookupStatus('idle')}>
+              <Text style={styles.parcelResultCloseText}>×</Text>
+            </Pressable>
+            <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.parcelResultTitle}>
+              Khasra {parcelResult.khasra}
+            </Text>
+            <Text style={[styles.muted,styles.parcelResultArea]}>
+              Area from BhuNaksha: {parcelResult.areaRaw??'Not available'} (source units not confirmed)
+            </Text>
+            <Pressable accessibilityRole="button" style={[styles.mainButton,styles.parcelResultAction]}
+              onPress={()=>{setParcelTab('details');navigate('parcel');}}>
+              <Text style={styles.mainButtonText}>View parcel details   →</Text>
+            </Pressable>
+          </View>:<View style={styles.parcelLookupCard} accessible accessibilityRole="progressbar"
             accessibilityLiveRegion="polite" accessibilityLabel="Finding parcel from BhuNaksha">
             <ActivityIndicator size="large" color={GREEN}/>
             <Text style={styles.parcelLookupText}>Finding parcel from BhuNaksha…</Text>
-          </View>
+          </View>}
         </View>}
       </View>
       <Text style={styles.mapSource}>{showingSaved?'Kisaan saved source copy':openLayersTest?'Live: Punjab BhuNaksha · OpenLayers test':'Live: Punjab BhuNaksha'} · Cadastral viewing only. Not a legal boundary survey.</Text>
@@ -789,6 +800,12 @@ const styles=StyleSheet.create({
   parcelLookupCard:{alignItems:'center',gap:12,padding:22,borderRadius:14,backgroundColor:'#fff',
     borderColor:'#DDE6DC',borderWidth:1,elevation:6},
   parcelLookupText:{fontSize:16,fontWeight:'600',color:'#1E5037',textAlign:'center'},
+  parcelResultCard:{width:'100%',maxWidth:320,paddingTop:30,paddingBottom:20},
+  parcelResultTitle:{fontSize:20,fontWeight:'700',color:'#123C29',textAlign:'center'},
+  parcelResultArea:{textAlign:'center'},
+  parcelResultClose:{position:'absolute',top:0,right:0,width:48,height:48,alignItems:'center',justifyContent:'center'},
+  parcelResultCloseText:{fontSize:22,color:'#526559'},
+  parcelResultAction:{alignSelf:'stretch',minHeight:48,marginTop:0},
   inlineSearch:{marginTop:10,alignSelf:'flex-start',paddingVertical:7},inlineSearchText:{color:GREEN,fontSize:12,fontWeight:'700'},
   backupNotice:{color:'#805B13',fontSize:12,lineHeight:18},mapSource:{fontSize:10.5,color:'#657567',paddingVertical:5,textAlign:'center',backgroundColor:'#fff'},
   mainButton:{borderRadius:8,backgroundColor:GREEN,paddingHorizontal:16,paddingVertical:13,alignItems:'center',justifyContent:'center',marginTop:10},
