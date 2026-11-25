@@ -159,6 +159,24 @@ button:focus-visible, input:focus-visible, .map-canvas:focus-visible { outline: 
   text-align: center;
 }
 .parcel-lookup-card .spinner { width: 36px; height: 36px; border-width: 4px; }
+.parcel-result-card {
+  position: relative;
+  width: min(100%, 320px);
+  padding: 30px 22px 20px;
+  pointer-events: auto;
+}
+.parcel-result-card h2 { font-size: 20px; overflow-wrap: anywhere; }
+.parcel-result-card .main-button { width: 100%; min-height: 48px; font-size: 14px; }
+.parcel-result-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  color: var(--muted);
+  font-size: 22px;
+}
 .selection-panel { position: absolute; bottom: 10px; left: 10px; right: 10px; width: auto; max-width: 520px; display: grid; gap: 4px; padding: 12px 14px; border-radius: 12px; background: white; border: 1px solid var(--border); box-shadow: 0 2px 7px #163d2c22; }
 .selection-panel h2 { font-size: 15px; }
 .selection-panel .main-button { width: 100%; margin-top: 5px; }

@@ -2,6 +2,8 @@
 
 The Netlify root app mirrors the Android home, village picker, cadastral map, khasra search, parcel details and ownership views, recent selections and owner-search status. Developers can compare those screens at desktop and phone widths with the same live Punjab BhuNaksha data. Both apps show original Karam imagery by default after the base map is visible, where the API finds it. Users can turn it off for the current session, including while switching villages. The existing Android pilot remains available at its dedicated path.
 
+On web and Android, tapping a live parcel shows a centered loading card, then a centered result with the khasra number, source area and a prominent **View parcel details** button. Closing the card leaves the selected parcel highlighted on the map.
+
 ---
 
 ## Opt-in Android OpenLayers comparison (2026-11-24)
