@@ -3,13 +3,15 @@ import {
   readSavedMapAt, type KhasraMatch, type KhasraMatches, type LiveParcel, type SavedVillageMap,
 } from '../../shared/client-api';
 import { findSavedParcelAt, type SavedMapFeature } from '../../shared/saved-map';
-import type { KaramAvailability, Village, VillageMap } from '../../shared/villages';
+import type { KaramAvailability, VillageMap } from '../../shared/villages';
 import { apiPath, errorMessage, readApi } from './api';
 import { MapCanvas, type FitRequest } from './MapCanvas';
 import { Action, dateOnly, ParcelDetails } from './ParcelDetails';
+import { fieldKey, loadFields, makeSavedField, readSavedFieldAt, updateFields, type FieldVillage, type SavedField } from '../../shared/my-fields';
+import { MyFields, fieldStorage } from './MyFields';
 import { VillagePicker } from './VillagePicker';
 
-type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner';
+type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner' | 'fields';
 type MapLoad =
   | { phase: 'loading' | 'unavailable' }
   | { phase: 'error'; message: string }
@@ -19,7 +21,7 @@ type Lookup = { status: 'idle' | 'loading' | 'ready' | 'no_hit' } | { status: 'e
 
 export function App() {
   const [screen, setScreen] = useState<Screen>('home');
-  const [selected, setSelected] = useState<Village | null>(null);
+  const [selected, setSelected] = useState<FieldVillage | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [mapLoad, setMapLoad] = useState<MapLoad>({ phase: 'loading' });
   const [rendered, setRendered] = useState(false);
@@ -33,6 +35,9 @@ export function App() {
   const [khasra, setKhasra] = useState('');
   const [matches, setMatches] = useState<KhasraMatch[]>([]);
   const [recent, setRecent] = useState<string[]>([]);
+  const [myFields, setMyFields] = useState(() => loadFields(fieldStorage));
+  const savedField = parcel && myFields.fields.find(field =>
+    fieldKey(field.village.id, field.plotId) === fieldKey(parcel.villageId, parcel.plotId));
   const lookupController = useRef<AbortController | null>(null);
   const savedController = useRef<AbortController | null>(null);
   const mapMetadata = mapLoad.phase === 'live' || mapLoad.phase === 'saved' ? mapLoad.metadata : null;
@@ -97,13 +102,45 @@ export function App() {
     setAttempt(value => value + 1);
   }
 
-  function selectVillage(village: Village) {
+  function selectVillage(village: FieldVillage, restored?: LiveParcel) {
     setSelected(village);
-    setParcel(null);
+    setParcel(restored ?? null);
     setMatches([]);
     setKhasra('');
     startMap();
     navigate('map');
+    if (restored) {
+      setLookup({ status: 'ready' });
+      if (restored.bounds) setFit({ bounds: restored.bounds, parcel: true });
+    }
+  }
+
+  function saveField(label: string) {
+    if (!selected || !parcel) return false;
+    try {
+      const fields = updateFields(fieldStorage, makeSavedField(selected, parcel, label), 'save');
+      setMyFields({ fields, error: '' });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function removeField(field: SavedField) {
+    setLookup({ status: 'idle' });
+    try {
+      setMyFields({ fields: updateFields(fieldStorage, field, 'remove'), error: '' });
+    } catch {
+      setMyFields(previous => ({ ...previous, error: 'This field could not be removed. Please retry.' }));
+    }
+  }
+
+  function openField(field: SavedField) {
+    if (lookup.status === 'loading') return;
+    void lookupParcel(async signal => {
+      const found = await readSavedFieldAt('', field, signal);
+      if (!signal.aborted) selectVillage(field.village, found);
+    });
   }
 
   function back() {
@@ -221,7 +258,7 @@ export function App() {
   const villageContext = selected ? `${selected.tehsil.name} · ${selected.district.name}` : '';
   const title = {
     home: 'Kisaan', villages: 'Select location', map: selected?.name ?? 'Village map',
-    search: 'Search by khasra', parcel: `Khasra ${parcel?.khasra ?? ''}`, owner: 'Search by owner',
+    search: 'Search by khasra', parcel: `Khasra ${parcel?.khasra ?? ''}`, owner: 'Search by owner', fields: 'My Fields · ਮੇਰੇ ਖੇਤ',
   }[screen];
 
   return <div className="app">
@@ -247,12 +284,17 @@ export function App() {
       <div className="content-width home-actions">
         <Action icon="🗺️" title="View village map" sub="Select a district, tehsil and village" onClick={() => navigate('villages')} />
         <Action icon="⌕" title="Search by khasra number" sub="Find a specific parcel of land" onClick={showSearch} />
+        <Action icon="▱" title="My Fields · ਮੇਰੇ ਖੇਤ" sub="Open your saved fields" onClick={() => navigate('fields')} />
         <Action icon="♙" title="Search by owner" sub="Owner-name search (in development)" onClick={() => navigate('owner')} />
         <Action icon="◷" title="My recent searches"
           sub={recent.length ? recent.slice(0, 2).join(' · ') : 'Your recent khasra selections this session'} onClick={showSearch} />
         <p className="small-notice home-note">Live source: Punjab BhuNaksha. Information is provisional. Check official revenue records for legal purposes.</p>
       </div>
     </main>}
+
+    {screen === 'fields' && <MyFields fields={myFields.fields}
+      error={lookup.status === 'error' ? lookup.message : myFields.error}
+      opening={lookup.status === 'loading'} open={openField} remove={removeField} find={() => navigate('villages')} />}
 
     {screen === 'villages' && <VillagePicker onSelect={selectVillage} onClose={back} />}
 
@@ -345,8 +387,9 @@ export function App() {
       </div>
     </main>}
 
-    {screen === 'parcel' && parcel && <ParcelDetails key={parcel.plotId} parcel={parcel}
-      hasKaram={karamAvailable} onMap={karam => showMap(true, karam)} />}
+    {screen === 'parcel' && parcel && <ParcelDetails key={fieldKey(parcel.villageId, parcel.plotId)} parcel={parcel}
+      hasKaram={karamAvailable} onMap={karam => showMap(true, karam)}
+      savedField={savedField || undefined} saveField={saveField} openFields={() => navigate('fields')} />}
 
     {screen === 'owner' && <main className="scroll-page">
       <div className="content-width search-content">

@@ -1,12 +1,13 @@
 import { useState } from 'react';
+import { fieldNameLimit, type SavedField } from '../../shared/my-fields';
 import { formatEstimatedMapArea, type LiveParcel } from '../../shared/client-api';
 
 export const dateOnly = (date: string | null | undefined) => date?.slice(0, 10) ?? 'Unknown';
 
-export function Action({ title, sub, icon, onClick }: {
-  title: string; sub: string; icon: string; onClick: () => void;
+export function Action({ title, sub, icon, onClick, disabled }: {
+  title: string; sub: string; icon: string; onClick: () => void; disabled?: boolean;
 }) {
-  return <button type="button" className="action-card" onClick={onClick}>
+  return <button type="button" className="action-card" onClick={onClick} disabled={disabled}>
     <span className="action-icon" aria-hidden="true">{icon}</span>
     <span className="action-copy"><strong>{title}</strong><span>{sub}</span></span>
     <span className="chevron" aria-hidden="true">›</span>
@@ -17,13 +18,19 @@ function InfoRow({ label, value }: { label: string; value: string | number | nul
   return <div className="info-row"><dt>{label}</dt><dd>{value === '' ? 'Not available' : value ?? 'Not available'}</dd></div>;
 }
 
-export function ParcelDetails({ parcel, hasKaram, onMap }: {
+export function ParcelDetails({ parcel, hasKaram, onMap, savedField, saveField, openFields }: {
   parcel: LiveParcel; hasKaram: boolean; onMap: (showKaram: boolean) => void;
+  savedField: SavedField | undefined;
+  saveField: (label: string) => boolean;
+  openFields: () => void;
 }) {
   const tabs = [
     { id: 'details', title: 'Land details' }, { id: 'owners', title: 'Ownership' }, { id: 'more', title: 'More' },
   ] as const;
   const [tab, setTab] = useState<typeof tabs[number]['id']>('details');
+  const [naming, setNaming] = useState(false);
+  const [label, setLabel] = useState('');
+  const [saveFailed, setSaveFailed] = useState(false);
   const mapAreaEstimate = formatEstimatedMapArea(parcel.estimatedMapAreaSqFt);
 
   return <main className="scroll-page">
@@ -39,6 +46,22 @@ export function ParcelDetails({ parcel, hasKaram, onMap }: {
           <p className="muted">Source-reported area: {parcel.areaRaw ?? 'Not available'}</p>
           <p className="small-notice">The source does not independently confirm the unit or legal area.</p>
         </section>
+        {savedField ? <Action icon="✓" title="Saved to My Fields" sub="ਮੇਰੇ ਖੇਤ · View saved fields" onClick={openFields} />
+          : naming ? <form className="data-card field-form" onSubmit={event => {
+            event.preventDefault();
+            if (saveField(label)) setNaming(false);
+            else setSaveFailed(true);
+          }}>
+            <label htmlFor="field-label" className="section-label">Field name (optional) · ਖੇਤ ਦਾ ਨਾਮ</label>
+            <input id="field-label" className="text-input" value={label} maxLength={fieldNameLimit}
+              onChange={event => setLabel(event.target.value)} />
+            {saveFailed && <p className="error-text" role="alert">This field could not be saved on this device. Please retry.</p>}
+            <button type="submit" className="main-button">Save · ਸੰਭਾਲੋ</button>
+            <button type="button" className="secondary-button" onClick={() => setNaming(false)}>Cancel</button>
+          </form>
+          : <Action icon="▱" title="Save this field · ਖੇਤ ਸੰਭਾਲੋ" sub="Add to My Fields" onClick={() => {
+            setLabel(''); setSaveFailed(false); setNaming(true);
+          }} />}
         <dl className="data-card">
           <InfoRow label="Khasra number" value={parcel.khasra} />
           <InfoRow label="Map area (BhuNaksha value)" value={parcel.mapAreaRaw} />

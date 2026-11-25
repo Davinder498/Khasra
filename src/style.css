@@ -206,3 +206,13 @@ button:focus-visible, input:focus-visible, .map-canvas:focus-visible { outline: 
 .owner-name { font-size: 17px; overflow-wrap: anywhere; }
 .owner-search { gap: 12px; padding: 22px; }
 .owner-icon { color: var(--green); font-size: 37px; }
+
+.saved-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .25rem;
+  align-items: center;
+}
+.saved-field .action-copy { overflow-wrap: anywhere; }
+.field-remove { min-height: 48px; padding-inline: .5rem; }
+.field-form { display: grid; gap: .5rem; }
