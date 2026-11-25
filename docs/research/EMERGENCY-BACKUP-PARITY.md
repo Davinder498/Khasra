@@ -12,7 +12,7 @@ The live Android source remains Punjab BhuNaksha. Private import and public emer
 
 Kohlian initially returned a generic inventory error twice. The importer now reports structural reasons and retains the retry delay and three-attempt review gate. An empty list leaves source availability unresolved.
 
-Run `scripts/operations/emergency-backup-coverage.sql` privately against the dedicated Khasra database for the latest village-by-village progress.
+Run `scripts/operations/gurdaspur-backup-coverage.sql` privately against the dedicated Khasra database for the latest village-by-village progress.
 
 ## 2026-11-24 operator and imagery pilot
 - Version 9 reported three empty source inventories for Kohlian, which also lacks source bounds and a positive directory availability flag. The one-time `scripts/operations/defer-kohlian-empty-inventory.sql` operator handoff preserves its unresolved review and starts Dalla. No automatic skipping, no completion claim, no source retry-limit change. Revisit the unresolved record before declaring district completeness.
