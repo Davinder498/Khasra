@@ -8,6 +8,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { Camera, ImageSource, Layer, Map, RasterSource, type CameraRef, type LngLatBounds, type StyleSpecification } from '@maplibre/maplibre-react-native';
 import type { Village, VillageMap, KaramAvailability } from '../shared/villages';
 import { apiBase, readApi } from './api';
+import { parcelHighlightPath, readSavedMapAt, type LiveParcel, type KhasraMatch, type KhasraMatches, type SavedVillageMap } from '../shared/client-api';
 import { VillagePicker } from './VillagePicker';
 import { OpenLayersPilot, type PilotFitRequest } from './OpenLayersPilot';
 import { cadastralRasterPaint } from '../shared/raster-paint';
@@ -16,36 +17,11 @@ import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, win
 
 type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner';
 type ParcelTab = 'details' | 'owners' | 'more';
-type LiveOwner = {
-  fullName: string; share: string | null; khewat: string | null;
-  fieldArea: string | null; landType: string | null;
-};
-type LiveParcel = {
-  villageId: string; source: string; plotId: string; khasra: string;
-  areaRaw: string | null; mapAreaRaw: string | null; formattedAreaRaw: string | null;
-  owners: LiveOwner[]; ownershipAvailable: boolean; ownerShareScopeVerified: false;
-  bounds: [number,number,number,number] | null; checkedAt: string; notice: string;
-};
-type KhasraMatch = { plotId: string; khasra: string };
-type KhasraMatches = { results: KhasraMatch[]; count: number; checkedAt: string };
-type SavedVillageMap = {
-  type: 'FeatureCollection';
-  features: SavedMapFeature[];
-  metadata: { villageId: string; oldestSourceCheck: string | null; latestSourceCheck: string | null; notice: string };
-};
 const GREEN = '#075A37';
 const EMERALD = '#176844';
 const LEAF = '#DCECDD';
 const PAPER = '#F8F9F5';
 
-async function readSavedMap(map: VillageMap, signal: AbortSignal): Promise<SavedVillageMap> {
-  if (!map.backupMapPath) throw new Error('No saved map is available.');
-  const data = await readApi<SavedVillageMap>(map.backupMapPath, signal);
-  if (data?.type !== 'FeatureCollection' || !Array.isArray(data.features) ||
-    !data.features.length || data.features.length > 2000 ||
-    data.metadata?.villageId !== map.village.id) throw new Error('The saved map data is incomplete or mismatched.');
-  return data;
-}
 function dateOnly(date: string | null | undefined) { return date?.slice(0,10) ?? 'Unknown'; }
 function Action({title,sub,icon,onPress}: {title:string;sub:string;icon:string;onPress:()=>void}) {
   return <Pressable style={styles.actionCard} accessibilityRole="button" onPress={onPress}>
@@ -124,7 +100,7 @@ export default function App() {
   const lengthTiles=current?.available&&showKaram&&!showingSaved?karamPath:null;
   const highlighted=current?.available&&!showingSaved&&parcel?.villageId===selected?.id?parcel:null;
   const highlightTiles=highlighted
-    ? `/api/punjab/parcel-highlight?village=${selected!.id}&plotId=${encodeURIComponent(highlighted.plotId)}&z={z}&x={x}&y={y}`
+    ? parcelHighlightPath(selected!.id, highlighted.plotId)
     : null;
   const mapStyle=useMemo<StyleSpecification>(()=>({
     version:8,name:'Kisaan Punjab cadastral map',
@@ -517,7 +493,7 @@ export default function App() {
               if(mapMode==='live'&&current.backupMapPath){
                 const expected=selected?.id;setMapStatus('loading');setRendered(false);
                 const controller=new AbortController();
-                readSavedMap(current,controller.signal).then(saved=>{
+                readSavedMapAt(apiBase,current,controller.signal).then(saved=>{
                   if(chosenId.current!==expected)return;
                   setSavedMap(saved);setMapMode('saved');setShowKaram(false);setMapStatus('ready');
                 }).catch(()=>{

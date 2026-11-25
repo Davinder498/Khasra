@@ -1,5 +1,4 @@
-// Exercise the actual compiled OpenLayers page with a deterministic same-origin
-// WMS fixture. No external Punjab traffic and no production owner data.
+// Exercise the Android test renderer and web app against deterministic, same-origin fixtures.
 import {createServer} from 'node:http';
 import {readFile,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -10,28 +9,59 @@ import assert from 'node:assert/strict';
 
 const village='565eb9e2-e822-4a13-826a-fdac55f6a2d5';
 const bounds=[75.1718418934702,31.9564172336384,75.1879304925108,31.9706891868026];
-let requested=0, metadata=0;
+const district={code:'04',name:'Jalandhar'};
+const tehsil={code:'005',name:'Nakodar'};
+const uggi={id:village,name:'ਉੱਗੀ-1',code:'0808904533628011',district,tehsil,aliases:[{name:'Uggi-1',type:'human_reviewed'}]};
+const other={...uggi,id:'565eb9e2-e822-4a13-826a-fdac55f6a2d6',name:'ਉੱਗੀ-2',aliases:[]};
+const parcel={villageId:village,plotId:'plot-1',khasra:'10//21',bounds,areaRaw:'5',checkedAt:'2026-11-24',
+  ownershipAvailable:true,owners:[{fullName:'Fixture Owner',share:'1/7'}],notice:'Fixture source notice'};
+let requested=0, metadata=0, overlayRequests=0, detailRequests=0, failImage=false;
 const dist=resolve('dist');
 const server=createServer(async(req,res)=>{
  try{
   const u=new URL(req.url,'http://localhost');
-  if(u.pathname==='/api/villages/map'){
-   assert.equal(u.searchParams.get('village'),village);metadata++;
-   res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({village:{id:village},available:true,bounds}));return;
+  const json=(data,status=200)=>{
+   res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data));
+  };
+  if(u.pathname==='/api/villages/browse'){
+   return json(u.searchParams.has('district')
+    ? {items:[tehsil],villages:[uggi,other],total:2,limit:50,page:0}
+    : {items:[district],villages:[],total:0,limit:0,page:0});
   }
-  if(u.pathname==='/api/punjab/village-image'){
+  if(u.pathname==='/api/villages')return json({villages:[uggi,other]});
+  if(u.pathname==='/api/villages/map'){
+   if(u.searchParams.get('village')===other.id)return json({village:other,available:false,bounds:null});
+   assert.equal(u.searchParams.get('village'),village);metadata++;
+   return json({village:uggi,available:true,bounds,tilePath:'/api/punjab/village-tiles'});
+  }
+  if(u.pathname==='/api/villages/karam')return json({available:true,measurementTilePath:'/api/punjab/village-tiles?overlay=length-krm'});
+  if(u.pathname==='/api/punjab/parcel-at')return json(parcel);
+  if(u.pathname==='/api/punjab/parcel-search')return json({
+   results:[{khasra:parcel.khasra,plotId:parcel.plotId},{khasra:parcel.khasra,plotId:'plot-2'}],
+  });
+  if(u.pathname==='/api/punjab/parcel-detail')return json({...parcel,plotId:u.searchParams.get('plotId')});
+  if(u.pathname==='/api/punjab/village-image'||u.pathname==='/api/punjab/parcel-highlight'){
    assert.equal(u.searchParams.get('village'),village);
-   const width=Number(u.searchParams.get('width')),height=Number(u.searchParams.get('height'));
+   const highlight=u.pathname.endsWith('parcel-highlight'),overlay=u.searchParams.has('overlay');
+   const width=Number(u.searchParams.get('width')??256),height=Number(u.searchParams.get('height')??256);
    assert(width>=256&&width<=1024&&height>=256&&height<=1024);
-   requested++;
+   if(failImage&&!overlay&&!highlight)return json({error:'Fixture image failure'},503);
+   if(!highlight){
+    requested++;
+    if(overlay)overlayRequests++;
+    else if(Number(u.searchParams.get('east'))-Number(u.searchParams.get('west'))<0.012)detailRequests++;
+   }
    const png=new PNG({width,height});
    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     const i=(y*width+x)*4,ink=x%56<3||y%56<3;
-    png.data[i]=ink?0:249;png.data[i+1]=ink?0:245;png.data[i+2]=ink?0:232;png.data[i+3]=255;
+    png.data[i]=overlay?150:ink?0:249;
+    png.data[i+1]=overlay?22:ink?0:245;
+    png.data[i+2]=overlay?22:ink?0:232;
+    png.data[i+3]=highlight?0:overlay&&!ink?0:255;
    }
    res.writeHead(200,{'Content-Type':'image/png'});res.end(PNG.sync.write(png));return;
   }
-  const path=resolve(dist,'.'+u.pathname);
+  const path=resolve(dist,'.'+(u.pathname==='/'?'/index.html':u.pathname));
   if(!path.startsWith(dist+'/'))throw Error('invalid static path');
   const content=await readFile(path);
   res.writeHead(200,{'Content-Type':({'html':'text/html','js':'text/javascript','css':'text/css'}[extname(path).slice(1)]??'application/octet-stream')});
@@ -44,12 +74,25 @@ const port=server.address().port;
 const profile=await mkdtemp(resolve(tmpdir(),'khasra-ol-'));
 let chrome,ws;
 try{
- chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--remote-debugging-port=0','--user-data-dir='+profile,'--window-size=412,850','about:blank'],{stdio:['ignore','ignore','pipe']});
- let devtools='';
- chrome.stderr.on('data',b=>{devtools+=b.toString();});
+ const chromeBin=process.env.CHROME_BIN||'google-chrome';
+ chrome=spawn(chromeBin,[
+  '--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu',
+  '--disable-background-networking','--no-first-run','--no-default-browser-check',
+  '--remote-debugging-address=127.0.0.1','--remote-debugging-port=0',
+  '--user-data-dir='+profile,'--window-size=412,850','about:blank',
+ ],{stdio:['ignore','ignore','pipe']});
+ let devtools='',launchError;
+ chrome.stderr.on('data',chunk=>{devtools=(devtools+chunk).slice(-4000);});
+ chrome.on('error',error=>{launchError=error;});
  let devPort;
- for(let i=0;i<100;i++){const m=devtools.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/);if(m){devPort=m[1];break;}await sleep(100);}
- assert(devPort,'Chrome did not start');
+ for(let i=0;i<300;i++){
+  if(launchError||chrome.exitCode!==null||chrome.signalCode!==null)break;
+  const activePort=await readFile(resolve(profile,'DevToolsActivePort'),'utf8').catch(()=>null);
+  const match=activePort?.match(/^(\d+)\r?\n/)??devtools.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/);
+  if(match){devPort=match[1];break;}
+  await sleep(100);
+ }
+ assert(devPort,`Chrome did not start (${chromeBin}): ${launchError?.message??devtools}`);
  const tabs=await(await fetch('http://127.0.0.1:'+devPort+'/json/list')).json();
  ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);
  await new Promise((r,j)=>{ws.addEventListener('open',r,{once:true});ws.addEventListener('error',j,{once:true});});
@@ -70,5 +113,81 @@ try{
  const replay=await inspect();assert(replay.bridge.some(x=>x.type==='ready'),'Readiness replay failed');
  assert(requested>0&&metadata===1);
  console.log('OpenLayers rendered visible map pixels and replayed readiness:',JSON.stringify({requested,metadata,ink:result.ink,size:result.size}));
+
+ const evaluate=async expression=>{
+  const response=await call('Runtime.evaluate',{expression,returnByValue:true});
+  if(response.exceptionDetails)throw Error(response.exceptionDetails.exception?.description??response.exceptionDetails.text);
+  return response.result.value;
+ };
+ const waitFor=async(predicate,label)=>{
+  for(let i=0;i<100;i++){if(await predicate())return;await sleep(100);}
+  assert.fail('Web app did not reach: '+label);
+ };
+ const button=text=>'[...document.querySelectorAll("button")].find(b=>b.offsetWidth&&b.textContent.trim().includes('+JSON.stringify(text)+'))';
+ const click=async text=>{
+  await waitFor(()=>evaluate('Boolean('+button(text)+')'),text);
+  await evaluate(button(text)+'.click()');
+ };
+ const hasText=text=>evaluate('document.body.innerText.includes('+JSON.stringify(text)+')');
+ const ink=overlay=>evaluate(`(()=>{let ink=0;for(const c of document.querySelectorAll('.map-canvas canvas')){
+   if(!c.width||!c.height)continue;
+   const p=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+   for(let i=0;i<p.length;i+=4)if(p[i+3]>200&&p[i]<${overlay?185:55}&&p[i]>${overlay?120:-1}&&p[i+1]<55&&p[i+2]<55)ink++;
+  }return ink;})()`);
+ const fill=(selector,value)=>evaluate(`(()=>{const input=document.querySelector(${JSON.stringify(selector)});
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});
+  input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+
+ await call('Page.navigate',{url:'http://127.0.0.1:'+port+'/'});
+ await click('View village map');
+ await click('Jalandhar');
+ await click('Nakodar');
+ await waitFor(()=>hasText('Showing 1–2 of 2'), 'district and tehsil results');
+ await click('Search village');
+ await fill('.village-input','uggi');
+ await click('ਉੱਗੀ-1');
+ await waitFor(async()=>await ink(false)>50,'rendered cadastral pixels');
+ await click('Show Karam labels');
+ await waitFor(async()=>overlayRequests>0&&await ink(true)>30,'rendered Karam pixels');
+ const initialDetailRequests=detailRequests;
+ await click('+');
+ await sleep(400);
+ await click('+');
+ await waitFor(()=>detailRequests>initialDetailRequests,'zoom detail request');
+ await click('Fit map');
+ await sleep(500);
+ const tap=await evaluate(`(()=>{const b=document.querySelector('.map-canvas').getBoundingClientRect();
+   return {x:b.x+b.width/2,y:b.y+b.height*.43};})()`);
+ await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[tap]});
+ await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await click('View parcel details');
+ await click('Ownership');
+ await waitFor(async()=>await hasText('Fixture Owner')&&await hasText('1/7'),'ownership and recorded share');
+ await click('⌕Khasra');
+ await fill('#khasra','10//21');
+ await click('⌕ Search khasra');
+ await waitFor(()=>hasText('2 matching parcels'),'duplicate khasra results');
+ await evaluate('[...document.querySelectorAll(".results-group .action-card")][1].click()');
+ await click('More');
+ await waitFor(()=>hasText('plot-2'),'second parcel details');
+ await click('‹');
+ await click('Village ▾');
+ await click('Search village');
+ await fill('.village-input','uggi');
+ await click('ਉੱਗੀ-2');
+ await waitFor(()=>hasText('Live map unavailable'),'unavailable source state');
+ await click('Choose village');
+ await click('Search village');
+ await fill('.village-input','uggi');
+ failImage=true;
+ await click('ਉੱਗੀ-1');
+ await waitFor(()=>hasText('Could not render the cadastral map.'),'map error state');
+ failImage=false;
+ await click('Retry live map');
+ await waitFor(async()=>await ink(false)>50,'map pixels after retry');
+ await call('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+ assert(await evaluate('document.documentElement.scrollWidth<=innerWidth'),'Desktop layout overflows horizontally');
+ assert.deepEqual(errors,[]);
+ console.log('Web app rendered the cadastral map and Karam, opened parcel details, resolved duplicate khasras and recovered after a failed image.');
 }catch(e){console.error(e);process.exitCode=1;}
 finally{ws?.close();chrome?.kill();server.close();await sleep(300);await rm(profile,{recursive:true,force:true}).catch(()=>{});}
