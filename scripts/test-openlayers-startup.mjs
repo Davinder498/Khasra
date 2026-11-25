@@ -74,12 +74,25 @@ const port=server.address().port;
 const profile=await mkdtemp(resolve(tmpdir(),'khasra-ol-'));
 let chrome,ws;
 try{
- chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--remote-debugging-port=0','--user-data-dir='+profile,'--window-size=412,850','about:blank'],{stdio:['ignore','ignore','pipe']});
- let devtools='';
- chrome.stderr.on('data',b=>{devtools+=b.toString();});
+ const chromeBin=process.env.CHROME_BIN||'google-chrome';
+ chrome=spawn(chromeBin,[
+  '--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu',
+  '--disable-background-networking','--no-first-run','--no-default-browser-check',
+  '--remote-debugging-address=127.0.0.1','--remote-debugging-port=0',
+  '--user-data-dir='+profile,'--window-size=412,850','about:blank',
+ ],{stdio:['ignore','ignore','pipe']});
+ let devtools='',launchError;
+ chrome.stderr.on('data',chunk=>{devtools=(devtools+chunk).slice(-4000);});
+ chrome.on('error',error=>{launchError=error;});
  let devPort;
- for(let i=0;i<100;i++){const m=devtools.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/);if(m){devPort=m[1];break;}await sleep(100);}
- assert(devPort,'Chrome did not start');
+ for(let i=0;i<300;i++){
+  if(launchError||chrome.exitCode!==null||chrome.signalCode!==null)break;
+  const activePort=await readFile(resolve(profile,'DevToolsActivePort'),'utf8').catch(()=>null);
+  const match=activePort?.match(/^(\d+)\r?\n/)??devtools.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/);
+  if(match){devPort=match[1];break;}
+  await sleep(100);
+ }
+ assert(devPort,`Chrome did not start (${chromeBin}): ${launchError?.message??devtools}`);
  const tabs=await(await fetch('http://127.0.0.1:'+devPort+'/json/list')).json();
  ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);
  await new Promise((r,j)=>{ws.addEventListener('open',r,{once:true});ws.addEventListener('error',j,{once:true});});
