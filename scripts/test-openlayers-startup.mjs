@@ -147,8 +147,11 @@ try{
  await fill('.village-input','uggi');
  await click('ਉੱਗੀ-1');
  await waitFor(async()=>await ink(false)>50,'rendered cadastral pixels');
+ await waitFor(async()=>overlayRequests>0&&await ink(true)>30,'Karam renders by default');
+ await click('✓ Karam labels');
+ await waitFor(async()=>await ink(true)===0,'Karam toggle removes the source image');
  await click('Show Karam labels');
- await waitFor(async()=>overlayRequests>0&&await ink(true)>30,'rendered Karam pixels');
+ await waitFor(async()=>await ink(true)>30,'Karam toggle brings back the source image');
  const initialDetailRequests=detailRequests;
  await click('+');
  await sleep(400);
@@ -171,6 +174,9 @@ try{
  await click('More');
  await waitFor(()=>hasText('plot-2'),'second parcel details');
  await click('‹');
+ await click('✓ Karam labels');
+ await waitFor(async()=>await ink(true)===0,'Karam disabled before switching villages');
+ const overlaysBeforeSwitch=overlayRequests;
  await click('Village ▾');
  await click('Search village');
  await fill('.village-input','uggi');
@@ -185,6 +191,8 @@ try{
  failImage=false;
  await click('Retry live map');
  await waitFor(async()=>await ink(false)>50,'map pixels after retry');
+ await waitFor(()=>evaluate('Boolean('+button('Show Karam labels')+')'),'Karam stays off after switching villages and retrying');
+ assert.equal(overlayRequests,overlaysBeforeSwitch,'Disabled Karam should make no new image requests');
  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
  assert(await evaluate('document.documentElement.scrollWidth<=innerWidth'),'Desktop layout overflows horizontally');
  assert.deepEqual(errors,[]);

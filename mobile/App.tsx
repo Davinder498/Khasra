@@ -67,7 +67,7 @@ export default function App() {
   const [mapStatus,setMapStatus]=useState<'idle'|'loading'|'ready'|'unavailable'|'error'>('idle');
   const [mapError,setMapError]=useState('');
   const [rendered,setRendered]=useState(false);
-  const [showKaram,setShowKaram]=useState(false);
+  const [showKaram,setShowKaram]=useState(true);
   const [lazyKaramPath,setLazyKaramPath]=useState<string|null>(null);
   const [mapMode,setMapMode]=useState<'live'|'saved'>('live');
   const [savedMap,setSavedMap]=useState<SavedVillageMap|null>(null);
@@ -97,7 +97,7 @@ export default function App() {
   const showDetail=Boolean(selectedDetail&&detailCovered&&detailRendered);
   const showingSaved=mapMode==='saved'&&savedMap!==null;
   const karamPath=current?.measurementTilePath??lazyKaramPath;
-  const lengthTiles=current?.available&&showKaram&&!showingSaved?karamPath:null;
+  const lengthTiles=rendered&&current?.available&&showKaram&&!showingSaved?karamPath:null;
   const highlighted=current?.available&&!showingSaved&&parcel?.villageId===selected?.id?parcel:null;
   const highlightTiles=highlighted
     ? parcelHighlightPath(selected!.id, highlighted.plotId)
@@ -135,7 +135,7 @@ export default function App() {
     setDetailWindow(null);setDetailCovered(false);setDetailRendered(false);setPilotFit(null);
     setLazyKaramPath(null);
     setSelected(village);setMetadata(null);setParcel(null);setMatches([]);setKhasra('');
-    setShowKaram(false);setSavedMap(null);setSavedSelection(null);setMapMode('live');setRendered(false);
+    setSavedMap(null);setSavedSelection(null);setMapMode('live');setRendered(false);
     setMapStatus('loading');setAttempt(x=>x+1);setScreen('map');
   },[]);
 
@@ -251,11 +251,11 @@ export default function App() {
   }
   function back(){
     lookupController.current?.abort();
-    if(screen==='parcel')setScreen('map');
-    else if(screen==='villages')setScreen(selected?'map':'home');
+    if(screen==='parcel'||(screen==='villages'&&selected))goToMap();
     else setScreen('home');
   }
   function goToMap(){
+    if(screen==='map')return;
     if(!selected){setScreen('villages');return;}
     setRendered(false);setScreen('map');
   }
@@ -495,7 +495,7 @@ export default function App() {
                 const controller=new AbortController();
                 readSavedMapAt(apiBase,current,controller.signal).then(saved=>{
                   if(chosenId.current!==expected)return;
-                  setSavedMap(saved);setMapMode('saved');setShowKaram(false);setMapStatus('ready');
+                  setSavedMap(saved);setMapMode('saved');setMapStatus('ready');
                 }).catch(()=>{
                   if(chosenId.current!==expected)return;
                   setMapError('Live map unavailable; the emergency copy could not be loaded.');
@@ -568,7 +568,8 @@ export default function App() {
           <Pressable style={styles.mainButton} onPress={()=>setAttempt(n=>n+1)}><Text style={styles.mainButtonText}>Retry live map</Text></Pressable>
         </View>}
         {rendered&&mapStatus==='ready'&&<View style={styles.mapTools}>
-          {!showingSaved&&karamPath&&<Pressable accessibilityRole="button"
+          {!showingSaved&&karamPath&&<Pressable accessibilityRole="switch"
+            accessibilityLabel="Karam labels" accessibilityState={{checked:showKaram}}
             style={[styles.pill,showKaram&&styles.pillActive]} onPress={()=>setShowKaram(v=>!v)}>
             <Text style={[styles.pillText,showKaram&&styles.pillActiveText]}>
               {showKaram?'✓ Karam labels':'Show Karam labels'}</Text>

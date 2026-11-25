@@ -2,7 +2,7 @@
 
 Kisaan uses live Punjab BhuNaksha cadastral maps and land records. Android is the primary mobile app. The [Netlify web app](https://khasra.netlify.app/) mirrors the Android screens and supports desktop and mobile browser testing.
 
-Both apps let you browse by district and optional tehsil, search villages by Punjabi or English spelling or code, pan and zoom the cadastral map, select a parcel on the map, and search by exact khasra number. Parcel details show the source-reported area and available ownership entries. Villages with original Karam annotations offer a map toggle. Recent khasra selections last for the current session. The Owner screen explains the status of owner-name search across parcels.
+Both apps let you browse by district and optional tehsil, search villages by Punjabi or English spelling or code, pan and zoom the cadastral map, select a parcel on the map, and search by exact khasra number. Parcel details show the source-reported area and available ownership entries. Original Karam annotations appear by default when BhuNaksha provides them. The map toggle keeps your choice as you switch villages during the session. Recent khasra selections last for the current session. The Owner screen explains the status of owner-name search across parcels.
 
 Karam labels are original map imagery. The app does not calculate legal dimensions, interpret raw area units, or determine title. Verify official Jamabandi and revenue records for legal use. Imported parcel data is for emergency backup. The web and Android apps can offer an approved saved map only when the server publishes one for the selected village.
 
@@ -38,7 +38,7 @@ Changes are reviewed through GitHub. Netlify reads `netlify.toml` and publishes 
 ## Browser review
 
 1. On a phone-sized screen and on desktop, open **View village map**. Browse a district or search **Uggi**, then select **ਉੱਗੀ-1**.
-2. Confirm that the map renders and that it stays visible when dragging and zooming. Use **Fit map** to return to the full village. When **Show Karam labels** appears, toggle it and check that the markings align with the cadastral lines.
+2. Confirm that the map renders and that it stays visible when dragging and zooming. Use **Fit map** to return to the full village. When the Karam layer appears, check that the markings align with the cadastral lines. Turn it off and back on using the Karam control.
 3. Select a field and open its details. Check **Land details**, **Ownership** and **More**. Search for the same khasra in the same village and confirm the appropriate parcel appears.
 4. In browser developer tools, check `/api/punjab/village-image` for the base and optional Karam PNG responses. Block the initial image request to check the retry state.
 
