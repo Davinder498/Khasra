@@ -8,7 +8,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { Camera, ImageSource, Layer, Map, RasterSource, type CameraRef, type LngLatBounds, type StyleSpecification } from '@maplibre/maplibre-react-native';
 import type { Village, VillageMap, KaramAvailability } from '../shared/villages';
 import { apiBase, readApi } from './api';
-import { parcelHighlightPath, readSavedMapAt, type LiveParcel, type KhasraMatch, type KhasraMatches, type SavedVillageMap } from '../shared/client-api';
+import { formatEstimatedMapArea, parcelHighlightPath, readSavedMapAt, type LiveParcel, type KhasraMatch, type KhasraMatches, type SavedVillageMap } from '../shared/client-api';
 import { VillagePicker } from './VillagePicker';
 import { OpenLayersPilot, type PilotFitRequest } from './OpenLayersPilot';
 import { cadastralRasterPaint } from '../shared/raster-paint';
@@ -96,6 +96,7 @@ export default function App() {
   const selectedDetail=selectedDetailEntry?.window??null;
   const showDetail=Boolean(selectedDetail&&detailCovered&&detailRendered);
   const showingSaved=mapMode==='saved'&&savedMap!==null;
+  const findingParcel=rendered&&mapStatus==='ready'&&!showingSaved&&lookupStatus==='loading';
   const karamPath=current?.measurementTilePath??lazyKaramPath;
   const lengthTiles=rendered&&current?.available&&showKaram&&!showingSaved?karamPath:null;
   const highlighted=current?.available&&!showingSaved&&parcel?.villageId===selected?.id?parcel:null;
@@ -135,6 +136,7 @@ export default function App() {
     setDetailWindow(null);setDetailCovered(false);setDetailRendered(false);setPilotFit(null);
     setLazyKaramPath(null);
     setSelected(village);setMetadata(null);setParcel(null);setMatches([]);setKhasra('');
+    setLookupError('');setLookupStatus('idle');
     setSavedMap(null);setSavedSelection(null);setMapMode('live');setRendered(false);
     setMapStatus('loading');setAttempt(x=>x+1);setScreen('map');
   },[]);
@@ -211,6 +213,11 @@ export default function App() {
     }
     lookupController.current?.abort();
     const controller=new AbortController();lookupController.current=controller;
+    const timeout=setTimeout(()=>{
+      if(controller.signal.aborted)return;
+      controller.abort();
+      setLookupStatus('error');setLookupError('The parcel request timed out. Please retry.');
+    },30000);
     setLookupError('');setLookupStatus('loading');setParcel(null);
     try {
       const data=await readApi<LiveParcel|{status:'no_parcel'}>(
@@ -219,6 +226,7 @@ export default function App() {
       if('status' in data&&data.status==='no_parcel')setLookupStatus('no_hit');
       else selectParcel(data as LiveParcel);
     }catch(e){if(!controller.signal.aborted){setLookupStatus('error');setLookupError(e instanceof Error?e.message:'Could not identify parcel.');}}
+    finally{clearTimeout(timeout);}
   }
   async function searchKhasra() {
     if(!selected)return;
@@ -249,15 +257,20 @@ export default function App() {
       if(!controller.signal.aborted)selectParcel(result,true);
     }catch(e){if(!controller.signal.aborted){setLookupStatus('error');setLookupError(e instanceof Error?e.message:'Could not load parcel details.');}}
   }
-  function back(){
+  function navigate(next: Screen) {
+    if(screen===next)return;
     lookupController.current?.abort();
+    setLookupStatus('idle');setLookupError('');
+    setScreen(next);
+  }
+  function back(){
     if(screen==='parcel'||(screen==='villages'&&selected))goToMap();
-    else setScreen('home');
+    else navigate('home');
   }
   function goToMap(){
     if(screen==='map')return;
-    if(!selected){setScreen('villages');return;}
-    setRendered(false);setScreen('map');
+    if(!selected){navigate('villages');return;}
+    setRendered(false);navigate('map');
   }
   useEffect(()=>{
     if(Platform.OS!=='android')return;
@@ -271,6 +284,7 @@ export default function App() {
   const heading=screen==='home'?'Kisaan':screen==='villages'?'Select location':
     screen==='map'?selected?.name??'Village map':
     screen==='search'?'Search by khasra':screen==='parcel'?`Khasra ${parcel?.khasra??''}`:'Search by owner';
+  const mapAreaEstimate=formatEstimatedMapArea(parcel?.estimatedMapAreaSqFt);
   const mapSub=selected?`${selected.tehsil.name} · ${selected.district.name}`:'Punjab land information';
 
   return <SafeAreaView style={styles.screen}>
@@ -281,7 +295,7 @@ export default function App() {
       <View style={{flex:1}}><Text style={styles.pageTitle} numberOfLines={1}>{heading}</Text>
         {(screen==='map'||screen==='parcel')&&<Text style={styles.pageSub} numberOfLines={1}>{mapSub}</Text>}
       </View>
-      {(screen==='map'||screen==='search')&&<Pressable accessibilityRole="button" onPress={()=>setScreen('villages')}
+      {(screen==='map'||screen==='search')&&<Pressable accessibilityRole="button" onPress={()=>navigate('villages')}
         style={styles.villageChange}><Text style={styles.villageChangeText}>Village ▾</Text></Pressable>}
     </View>}
 
@@ -294,10 +308,10 @@ export default function App() {
         <View style={styles.heroLandscape}><Text style={styles.heroLandscapeText}>Punjab · ਪੰਜਾਬ</Text></View>
       </View>
       <View style={styles.homeActions}>
-        <Action icon="🗺️" title="View village map" sub="Select a district, tehsil and village" onPress={()=>setScreen('villages')}/>
-        <Action icon="⌕" title="Search by khasra number" sub="Find a specific parcel of land" onPress={()=>selected?setScreen('search'):setScreen('villages')}/>
-        <Action icon="♙" title="Search by owner" sub="Owner-name search (in development)" onPress={()=>setScreen('owner')}/>
-        <Action icon="◷" title="My recent searches" sub={recent.length?recent.slice(0,2).join(' · '):'Your recent khasra selections this session'} onPress={()=>selected?setScreen('search'):setScreen('villages')}/>
+        <Action icon="🗺️" title="View village map" sub="Select a district, tehsil and village" onPress={()=>navigate('villages')}/>
+        <Action icon="⌕" title="Search by khasra number" sub="Find a specific parcel of land" onPress={()=>selected?navigate('search'):navigate('villages')}/>
+        <Action icon="♙" title="Search by owner" sub="Owner-name search (in development)" onPress={()=>navigate('owner')}/>
+        <Action icon="◷" title="My recent searches" sub={recent.length?recent.slice(0,2).join(' · '):'Your recent khasra selections this session'} onPress={()=>selected?navigate('search'):navigate('villages')}/>
       </View>
       <Text style={styles.homeNote}>Live source: Punjab BhuNaksha. Information is provisional; check official revenue records for legal purposes.</Text>
     </ScrollView>}
@@ -561,7 +575,7 @@ export default function App() {
         {mapStatus==='unavailable'&&<View style={styles.mapOverlay}>
           <Text style={styles.overlayText}>Live map unavailable</Text>
           <Text style={styles.muted}>Punjab BhuNaksha did not provide a usable cadastral map for this village. The village remains in the directory.</Text>
-          <Pressable style={styles.mainButton} onPress={()=>setScreen('villages')}><Text style={styles.mainButtonText}>Choose village</Text></Pressable>
+          <Pressable style={styles.mainButton} onPress={()=>navigate('villages')}><Text style={styles.mainButtonText}>Choose village</Text></Pressable>
         </View>}
         {mapStatus==='error'&&<View style={styles.mapOverlay}>
           <Text style={styles.overlayText}>{mapError}</Text>
@@ -586,7 +600,7 @@ export default function App() {
             }
           }}><Text style={styles.pillText}>Fit map</Text></Pressable>
         </View>}
-        {rendered&&mapStatus==='ready'&&<View style={styles.selectionPanel}>
+        {rendered&&mapStatus==='ready'&&!findingParcel&&<View style={styles.selectionPanel}>
           {showingSaved?<View>
             <Text style={styles.backupNotice}>Saved map · May be outdated. Original Karam and ownership details are not included.</Text>
             {savedSelection?<View>
@@ -595,19 +609,25 @@ export default function App() {
             </View>:<Text style={styles.muted}>Tap a saved parcel to see its recorded khasra and map area.</Text>}
             <Text style={styles.backupNotice}>Source checks: {dateOnly(savedMap?.metadata.oldestSourceCheck)}–{dateOnly(savedMap?.metadata.latestSourceCheck)}. Verify official records.</Text>
           </View>:
-            lookupStatus==='loading'?<View style={styles.inlineLoading}><ActivityIndicator color={GREEN}/><Text style={styles.muted}>Finding parcel in BhuNaksha…</Text></View>:
             parcel&&parcel.villageId===selected?.id?<View>
               <Text style={styles.selectionTitle}>Khasra {parcel.khasra}</Text>
               <Text style={styles.muted}>Area from BhuNaksha: {parcel.areaRaw??'Not available'} (source units not confirmed)</Text>
-              <Pressable style={styles.mainButton} onPress={()=>{setParcelTab('details');setScreen('parcel');}}>
+              <Pressable style={styles.mainButton} onPress={()=>{setParcelTab('details');navigate('parcel');}}>
                 <Text style={styles.mainButtonText}>View parcel details   →</Text></Pressable>
             </View>:<View>
               <Text style={styles.selectionTitle}>Tap a parcel on the map</Text>
               <Text style={styles.muted}>{lookupStatus==='no_hit'?'No parcel found at that point.':
                 lookupStatus==='error'?lookupError:'Tap inside a field to view its live information.'}</Text>
-              <Pressable accessibilityRole="button" style={styles.inlineSearch} onPress={()=>setScreen('search')}>
+              <Pressable accessibilityRole="button" style={styles.inlineSearch} onPress={()=>navigate('search')}>
                 <Text style={styles.inlineSearchText}>⌕  Search a khasra number</Text></Pressable>
             </View>}
+        </View>}
+        {findingParcel&&<View pointerEvents="none" style={styles.parcelLookupOverlay}>
+          <View style={styles.parcelLookupCard} accessible accessibilityRole="progressbar"
+            accessibilityLiveRegion="polite" accessibilityLabel="Finding parcel from BhuNaksha">
+            <ActivityIndicator size="large" color={GREEN}/>
+            <Text style={styles.parcelLookupText}>Finding parcel from BhuNaksha…</Text>
+          </View>
         </View>}
       </View>
       <Text style={styles.mapSource}>{showingSaved?'Kisaan saved source copy':openLayersTest?'Live: Punjab BhuNaksha · OpenLayers test':'Live: Punjab BhuNaksha'} · Cadastral viewing only. Not a legal boundary survey.</Text>
@@ -615,7 +635,7 @@ export default function App() {
 
     {screen==='search'&&<ScrollView contentContainerStyle={styles.searchPage} keyboardShouldPersistTaps="handled">
       <Text style={styles.sectionLabel}>SELECTED VILLAGE</Text>
-      <Pressable style={styles.selectionBox} onPress={()=>setScreen('villages')}>
+      <Pressable style={styles.selectionBox} onPress={()=>navigate('villages')}>
         <Text style={styles.selectionBoxText}>{selected?`${selected.name} · ${selected.district.name}`:'Choose district and village'}</Text>
         <Text style={styles.chevron}>⌄</Text>
       </Pressable>
@@ -665,11 +685,13 @@ export default function App() {
         </View>
         <View style={styles.dataCard}>
           <InfoRow label="Khasra number" value={parcel.khasra}/>
-          <InfoRow label="Map area (raw)" value={parcel.mapAreaRaw}/>
+          <InfoRow label="Map area (BhuNaksha value)" value={parcel.mapAreaRaw}/>
+          <InfoRow label="Estimated map area" value={mapAreaEstimate}/>
           <InfoRow label="Formatted area (source)" value={parcel.formattedAreaRaw}/>
           <InfoRow label="Khewat" value={parcel.owners[0]?.khewat}/>
           <InfoRow label="Number of ownership entries" value={parcel.owners.length}/>
         </View>
+        {mapAreaEstimate&&<Text style={styles.smallNotice}>Square-foot estimate from the mapped boundary. Verify the recorded area with the Punjab Revenue Department.</Text>}
         <Pressable style={styles.actionCard} onPress={()=>{
           if(karamPath)setShowKaram(true);
           goToMap();
@@ -710,7 +732,7 @@ export default function App() {
         <Text style={styles.sectionTitle}>Owner search is next</Text>
         <Text style={styles.muted}>Punjab BhuNaksha provides owner information for individual parcels, but we cannot yet search all parcels reliably by an owner's name and family details.</Text>
         <Text style={styles.smallNotice}>We will not pretend that two people with the same name are the same landowner. Parcel ownership can already be viewed under Parcel Details.</Text>
-        <Pressable style={styles.mainButton} onPress={()=>setScreen('villages')}>
+        <Pressable style={styles.mainButton} onPress={()=>navigate('villages')}>
           <Text style={styles.mainButtonText}>Explore village map</Text></Pressable>
       </View>
     </ScrollView>}
@@ -720,7 +742,7 @@ export default function App() {
         {id:'search',label:'Khasra',icon:'⌕'},{id:'owner',label:'Owner',icon:'♙'}] as const)
         .map(tab=><Pressable accessibilityRole="button" key={tab.id}
           accessibilityState={{selected:screen===tab.id}} style={styles.navItem}
-          onPress={()=>tab.id==='map'?goToMap():tab.id==='search'&&!selected?setScreen('villages'):setScreen(tab.id)}>
+          onPress={()=>tab.id==='map'?goToMap():tab.id==='search'&&!selected?navigate('villages'):navigate(tab.id)}>
           <Text style={[styles.navIcon,screen===tab.id&&styles.navActive]}>{tab.icon}</Text>
           <Text style={[styles.navLabel,screen===tab.id&&styles.navActive]}>{tab.label}</Text></Pressable>)}
     </View>}
@@ -762,7 +784,11 @@ const styles=StyleSheet.create({
   pillActive:{backgroundColor:GREEN},pillText:{fontSize:11.5,fontWeight:'700',color:GREEN},
   pillActiveText:{color:'white'},
   selectionPanel:{position:'absolute',bottom:10,left:10,right:10,padding:15,borderRadius:12,backgroundColor:'white',elevation:5,borderColor:'#DDE6DC',borderWidth:1},
-  selectionTitle:{fontSize:15,fontWeight:'800',color:'#123C29'},inlineLoading:{flexDirection:'row',gap:10,alignItems:'center'},
+  selectionTitle:{fontSize:15,fontWeight:'800',color:'#123C29'},
+  parcelLookupOverlay:{...StyleSheet.absoluteFill,alignItems:'center',justifyContent:'center',padding:24,zIndex:2},
+  parcelLookupCard:{alignItems:'center',gap:12,padding:22,borderRadius:14,backgroundColor:'#fff',
+    borderColor:'#DDE6DC',borderWidth:1,elevation:6},
+  parcelLookupText:{fontSize:16,fontWeight:'600',color:'#1E5037',textAlign:'center'},
   inlineSearch:{marginTop:10,alignSelf:'flex-start',paddingVertical:7},inlineSearchText:{color:GREEN,fontSize:12,fontWeight:'700'},
   backupNotice:{color:'#805B13',fontSize:12,lineHeight:18},mapSource:{fontSize:10.5,color:'#657567',paddingVertical:5,textAlign:'center',backgroundColor:'#fff'},
   mainButton:{borderRadius:8,backgroundColor:GREEN,paddingHorizontal:16,paddingVertical:13,alignItems:'center',justifyContent:'center',marginTop:10},

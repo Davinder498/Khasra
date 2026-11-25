@@ -1,3 +1,7 @@
+import WKT from 'ol/format/WKT.js';
+import MultiPolygon from 'ol/geom/MultiPolygon.js';
+import Polygon from 'ol/geom/Polygon.js';
+
 // Live Punjab BhuNaksha reads. Never fetch these endpoints directly from a device.
 // All identifiers are resolved from a published Kisaan village on the server.
 const SOURCE = 'https://gisbhunaksha.punjab.gov.in/rest/MapInfo/';
@@ -106,6 +110,32 @@ function textValue(value:unknown,max=120):string|null {
   const raw=String(value).trim();
   return raw ? raw.slice(0,max) : null;
 }
+const wktReader = new WKT();
+
+function estimatedMapAreaSquareFeet(wkt: unknown, mapAreaRaw: string | null): number | null {
+  if (typeof wkt !== 'string' || wkt.length > 250_000 || !/^\s*(?:MULTI)?POLYGON\s*\(/i.test(wkt) ||
+      !mapAreaRaw || !/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(mapAreaRaw)) return null;
+  const sourceArea = Number(mapAreaRaw);
+  if (!Number.isFinite(sourceArea) || sourceArea <= 0) return null;
+
+  try {
+    const geometry = wktReader.readGeometry(wkt);
+    if (!(geometry instanceof Polygon || geometry instanceof MultiPolygon)) return null;
+    const [xmin, ymin, xmax, ymax] = geometry.getExtent();
+    const [west, south] = toGeographic(xmin, ymin);
+    const [east, north] = toGeographic(xmax, ymax);
+    if (west < 72 || east > 80 || south < 28 || north > 34 || west >= east || south >= north) return null;
+
+    // Live viewing uses UTM zone 43N metre coordinates. The original area
+    // has no unit field, so estimate only when the outline agrees with it.
+    const mapArea = geometry.getArea();
+    if (!Number.isFinite(mapArea) || mapArea <= 0 || Math.abs(mapArea - sourceArea) > sourceArea * 0.001) return null;
+    return mapArea / (0.3048 ** 2);
+  } catch {
+    return null;
+  }
+}
+
 type SourceRow = Record<string,unknown>;
 export function safeParcel(source: unknown, gisCode: string, expectedId?:string, expectedKhasra?:string) {
   if (!source || typeof source!=='object'||Array.isArray(source)) throw new PunjabSourceError('invalid','Punjab returned invalid parcel details.');
@@ -125,10 +155,12 @@ export function safeParcel(source: unknown, gisCode: string, expectedId?:string,
       bounds=[sw[0],sw[1],ne[0],ne[1]];
     } catch { /* Do not invent unverified geographic bounds. */ }
   }
+  const mapAreaRaw=textValue(d.map_area);
   const owners=parseOwners(d.info);
   return {
     source:'Punjab BhuNaksha (live)',plotId,khasra,
-    areaRaw:textValue(d.area),mapAreaRaw:textValue(d.map_area),
+    areaRaw:textValue(d.area),mapAreaRaw,
+    estimatedMapAreaSqFt:estimatedMapAreaSquareFeet(d.the_geom,mapAreaRaw),
     formattedAreaRaw:textValue(d.formatedArea ?? d.area_formatted),
     owners,ownershipAvailable:owners.length>0,
     ownerShareScopeVerified:false,
