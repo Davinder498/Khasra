@@ -1,3 +1,9 @@
+## My Fields
+
+From Land details, save a parcel with an optional name in Punjabi or English. **My Fields** on Home shows saved parcels by name, village and khasra. Open a bookmark to fetch current BhuNaksha parcel details and highlight that plot on the village map. Remove a bookmark from the list.
+
+Android stores bookmarks in the app’s private files. The web app stores them in the same browser profile and site. Each bookmark stores the village identity and display names, original plot ID, khasra and optional label. A BhuNaksha request still supplies the current details on reopening. The two platforms use the same bookmark behavior and keep separate local lists without an account.
+
 ## Web app for Android workflow review (2026-11-24)
 
 The Netlify root app mirrors the Android home, village picker, cadastral map, khasra search, parcel details and ownership views, recent selections and owner-search status. Developers can compare those screens at desktop and phone widths with the same live Punjab BhuNaksha data. Both apps show original Karam imagery by default after the base map is visible, where the API finds it. Users can turn it off for the current session, including while switching villages. The existing Android pilot remains available at its dedicated path.

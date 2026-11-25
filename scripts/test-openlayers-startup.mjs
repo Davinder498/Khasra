@@ -17,6 +17,8 @@ const parcel={villageId:village,plotId:'plot-1',khasra:'10//21',bounds,areaRaw:'
   ownershipAvailable:true,owners:[{fullName:'Fixture Owner',share:'1/7'}],notice:'Fixture source notice'};
 let requested=0, metadata=0, overlayRequests=0, detailRequests=0, failImage=false;
 let finishParcelLookup;
+let failParcelDetail=false;
+const parcelDetailRequests=[];
 const dist=resolve('dist');
 const server=createServer(async(req,res)=>{
  try{
@@ -43,7 +45,13 @@ const server=createServer(async(req,res)=>{
   if(u.pathname==='/api/punjab/parcel-search')return json({
    results:[{khasra:parcel.khasra,plotId:parcel.plotId},{khasra:parcel.khasra,plotId:'plot-2'}],
   });
-  if(u.pathname==='/api/punjab/parcel-detail')return json({...parcel,plotId:u.searchParams.get('plotId')});
+  if(u.pathname==='/api/punjab/parcel-detail'){
+   assert.equal(u.searchParams.get('village'),village);
+   assert.equal(u.searchParams.get('khasra'),parcel.khasra);
+   const plotId=u.searchParams.get('plotId');
+   parcelDetailRequests.push(plotId);
+   return failParcelDetail?json({error:'Fixture parcel unavailable'},503):json({...parcel,plotId});
+  }
   if(u.pathname==='/api/punjab/village-image'||u.pathname==='/api/punjab/parcel-highlight'){
    assert.equal(u.searchParams.get('village'),village);
    const highlight=u.pathname.endsWith('parcel-highlight'),overlay=u.searchParams.has('overlay');
@@ -193,6 +201,10 @@ try{
  await click('View parcel details');
  await waitFor(async()=>await hasText('Map area (BhuNaksha value)')&&await hasText('43,560 sq ft'),
    'original area and square-foot estimate');
+ await click('Save this field');
+ await fill('#field-label','ਘਰ ਵਾਲਾ ਖੇਤ');
+ await click('Save · ਸੰਭਾਲੋ');
+ await waitFor(()=>hasText('Saved to My Fields'),'named saved field');
  await click('Ownership');
  await waitFor(async()=>await hasText('Fixture Owner')&&await hasText('1/7'),'ownership and recorded share');
  await click('⌕Khasra');
@@ -202,6 +214,27 @@ try{
  await evaluate('[...document.querySelectorAll(".results-group .action-card")][1].click()');
  await click('More');
  await waitFor(()=>hasText('plot-2'),'second parcel details');
+ await click('Land details');
+ await click('Save this field');
+ await click('Save · ਸੰਭਾਲੋ');
+ await waitFor(()=>hasText('Saved to My Fields'),'unnamed saved field with identical khasra');
+ await call('Page.reload');
+ await click('My Fields · ਮੇਰੇ ਖੇਤ');
+ await waitFor(()=>hasText('ਘਰ ਵਾਲਾ ਖੇਤ'),'named field survives reload');
+ assert.equal(await evaluate('document.querySelectorAll(".saved-field").length'),2);
+ failParcelDetail=true;
+ await click('ਘਰ ਵਾਲਾ ਖੇਤ');
+ await waitFor(()=>hasText('Fixture parcel unavailable'),'retryable field lookup failure');
+ failParcelDetail=false;
+ await click('ਘਰ ਵਾਲਾ ਖੇਤ');
+ await click('View parcel details');
+ assert.equal(parcelDetailRequests.at(-1),'plot-1');
+ await click('Saved to My Fields');
+ await evaluate(`document.querySelector('[aria-label="Remove ਘਰ ਵਾਲਾ ਖੇਤ"]').click()`);
+ assert.equal(await evaluate('document.querySelectorAll(".saved-field").length'),1);
+ await click('Khasra 10//21');
+ await click('View parcel details');
+ assert.equal(parcelDetailRequests.at(-1),'plot-2');
  await click('‹');
  await click('✓ Karam labels');
  await waitFor(async()=>await ink(true)===0,'Karam disabled before switching villages');
@@ -225,6 +258,6 @@ try{
  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
  assert(await evaluate('document.documentElement.scrollWidth<=innerWidth'),'Desktop layout overflows horizontally');
  assert.deepEqual(errors,[]);
- console.log('Web app rendered the cadastral map and Karam, opened parcel details, resolved duplicate khasras and recovered after a failed image.');
+ console.log('Web app rendered the cadastral map and Karam, opened parcel details, reopened exact bookmarks after a reload and recovered after a failed image.');
 }catch(e){console.error(e);process.exitCode=1;}
 finally{ws?.close();chrome?.kill();server.close();await sleep(300);await rm(profile,{recursive:true,force:true}).catch(()=>{});}

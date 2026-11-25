@@ -6,16 +6,18 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Camera, ImageSource, Layer, Map, RasterSource, type CameraRef, type LngLatBounds, type StyleSpecification } from '@maplibre/maplibre-react-native';
-import type { Village, VillageMap, KaramAvailability } from '../shared/villages';
+import type { Bounds, VillageMap, KaramAvailability } from '../shared/villages';
 import { apiBase, readApi } from './api';
 import { formatEstimatedMapArea, parcelHighlightPath, readSavedMapAt, type LiveParcel, type KhasraMatch, type KhasraMatches, type SavedVillageMap } from '../shared/client-api';
 import { VillagePicker } from './VillagePicker';
 import { OpenLayersPilot, type PilotFitRequest } from './OpenLayersPilot';
+import { fieldKey, fieldLocation, fieldNameLimit, fieldTitle, loadFields, makeSavedField, readSavedFieldAt, updateFields, type FieldVillage, type SavedField } from '../shared/my-fields';
+import { fieldStorage } from './my-field-storage';
 import { cadastralRasterPaint } from '../shared/raster-paint';
 import { findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
 import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, imageWindowCoversBounds, needsDetailImage, detailImageAllowed, imageWindowKey, type LiveImageWindow } from '../shared/map-image';
 
-type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner';
+type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner' | 'fields';
 type ParcelTab = 'details' | 'owners' | 'more';
 const GREEN = '#075A37';
 const EMERALD = '#176844';
@@ -23,8 +25,8 @@ const LEAF = '#DCECDD';
 const PAPER = '#F8F9F5';
 
 function dateOnly(date: string | null | undefined) { return date?.slice(0,10) ?? 'Unknown'; }
-function Action({title,sub,icon,onPress}: {title:string;sub:string;icon:string;onPress:()=>void}) {
-  return <Pressable style={styles.actionCard} accessibilityRole="button" onPress={onPress}>
+function Action({title,sub,icon,onPress,disabled}: {title:string;sub:string;icon:string;onPress:()=>void;disabled?:boolean}) {
+  return <Pressable style={styles.actionCard} accessibilityRole="button" onPress={onPress} disabled={disabled}>
     <View style={styles.actionIcon}><Text style={styles.actionEmoji}>{icon}</Text></View>
     <View style={{flex:1}}><Text style={styles.actionTitle}>{title}</Text><Text style={styles.actionSub}>{sub}</Text></View>
     <Text style={styles.chevron}>›</Text>
@@ -47,6 +49,7 @@ export default function App() {
   const imageRevealTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const cachedImageFiles=useRef<File[]>([]);
   const pendingCameraAction=useRef(false);
+  const pendingOpenFieldFit=useRef<Bounds|null>(null);
   // Keep the whole-village image mounted permanently. A second, fully
   // downloaded image is only shown if it covers the entire live viewport.
   const [detailWindow,setDetailWindow]=useState<{
@@ -61,7 +64,7 @@ export default function App() {
   const lookupController=useRef<AbortController|null>(null);
   const karamController=useRef<AbortController|null>(null);
   const [screen,setScreen]=useState<Screen>('home');
-  const [selected,setSelected]=useState<Village|null>(null);
+  const [selected,setSelected]=useState<FieldVillage|null>(null);
   const [metadata,setMetadata]=useState<VillageMap|null>(null);
   const [attempt,setAttempt]=useState(0);
   const [mapStatus,setMapStatus]=useState<'idle'|'loading'|'ready'|'unavailable'|'error'>('idle');
@@ -79,6 +82,12 @@ export default function App() {
   const [khasra,setKhasra]=useState('');
   const [matches,setMatches]=useState<KhasraMatch[]>([]);
   const [recent,setRecent]=useState<string[]>([]);
+  const [myFields,setMyFields]=useState(()=>loadFields(fieldStorage));
+  const [namingField,setNamingField]=useState(false);
+  const [fieldLabel,setFieldLabel]=useState('');
+  const [fieldSaveFailed,setFieldSaveFailed]=useState(false);
+  const savedField=parcel&&myFields.fields.find(field=>
+    fieldKey(field.village.id,field.plotId)===fieldKey(parcel.villageId,parcel.plotId));
   chosenId.current=selected?.id??null;
   const current=metadata?.village.id===selected?.id?metadata:null;
   const bounds=current?.bounds as LngLatBounds|null;
@@ -123,7 +132,7 @@ export default function App() {
     ],
   }),[savedMap,showingSaved]);
 
-  const openVillage=useCallback((village:Village)=>{
+  const openVillage=useCallback((village:FieldVillage,restored?:LiveParcel)=>{
     lookupController.current?.abort();
     karamController.current?.abort();
     if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
@@ -135,10 +144,12 @@ export default function App() {
     imageRevealTimer.current=null;
     nativeImageRequest.current=null;
     pendingCameraAction.current=false;
+    pendingOpenFieldFit.current=restored?.bounds??null;
     setDetailWindow(null);setDetailCovered(false);setDetailRendered(false);setPilotFit(null);
     setLazyKaramPath(null);
-    setSelected(village);setMetadata(null);setParcel(null);setMatches([]);setKhasra('');
-    setLookupError('');setLookupStatus('idle');
+    setSelected(village);setMetadata(null);setParcel(restored??null);setMatches([]);setKhasra('');
+    setParcelTab('details');setNamingField(false);
+    setLookupError('');setLookupStatus(restored?'ready':'idle');
     setSavedMap(null);setSavedSelection(null);setMapMode('live');setRendered(false);
     setMapStatus('loading');setAttempt(x=>x+1);setScreen('map');
   },[]);
@@ -194,18 +205,71 @@ export default function App() {
     for(const file of cachedImageFiles.current){try{file.delete();}catch{/* OS cache may already be gone. */}}
   },[]);
 
+  const fitParcel=useCallback((parcelBounds:Bounds)=>{
+    if(openLayersTest&&!showingSaved){
+      setPilotFit({seq:++pilotFitSeq.current,bounds:parcelBounds,parcel:true});
+    }else{
+      pendingCameraAction.current=true;
+      camera.current?.fitBounds(parcelBounds,{padding:{top:80,right:55,bottom:190,left:55},duration:400});
+    }
+  },[openLayersTest,showingSaved]);
+
+  useEffect(()=>{
+    if(!pendingOpenFieldFit.current||screen!=='map'||!rendered||mapStatus!=='ready'||showingSaved)return;
+    const restoredBounds=pendingOpenFieldFit.current;
+    pendingOpenFieldFit.current=null;
+    fitParcel(restoredBounds);
+  },[screen,rendered,mapStatus,showingSaved,fitParcel]);
+
+  function saveField() {
+    if(!selected||!parcel)return;
+    try{
+      const field=makeSavedField(selected,parcel,fieldLabel);
+      setMyFields({fields:updateFields(fieldStorage,field,'save'),error:''});
+      setNamingField(false);
+    }catch{
+      setFieldSaveFailed(true);
+    }
+  }
+
+  function removeField(field:SavedField) {
+    setLookupStatus('idle');setLookupError('');
+    try{
+      setMyFields({fields:updateFields(fieldStorage,field,'remove'),error:''});
+    }catch{
+      setMyFields(previous=>({...previous,error:'This field could not be removed. Please retry.'}));
+    }
+  }
+
+  async function openField(field:SavedField) {
+    if(lookupStatus==='loading')return;
+    lookupController.current?.abort();
+    const controller=new AbortController();
+    lookupController.current=controller;
+    const timeout=setTimeout(()=>{
+      if(controller.signal.aborted)return;
+      controller.abort();
+      setLookupError('The parcel request timed out. Please retry.');
+      setLookupStatus('error');
+    },30000);
+    setLookupError('');setLookupStatus('loading');
+    try{
+      const found=await readSavedFieldAt(apiBase,field,controller.signal);
+      if(!controller.signal.aborted)openVillage(field.village,found);
+    }catch(error){
+      if(!controller.signal.aborted){
+        setLookupError(error instanceof Error?error.message:'Could not open the saved parcel.');
+        setLookupStatus('error');
+      }
+    }finally{clearTimeout(timeout);}
+  }
+
   function selectParcel(found:LiveParcel,openDetails=false) {
     if(chosenId.current!==found.villageId)return;
-    setParcel(found);setParcelTab('details');setLookupStatus('ready');
+    setParcel(found);setParcelTab('details');setNamingField(false);setLookupStatus('ready');
     setRecent(previous=>[found.khasra,...previous.filter(x=>x!==found.khasra)].slice(0,8));
     if(openDetails)setScreen('parcel');
-    else if(found.bounds&&screen==='map'){
-      if(openLayersTest&&!showingSaved)setPilotFit({seq:++pilotFitSeq.current,bounds:found.bounds,parcel:true});
-      else {
-        pendingCameraAction.current=true;
-        camera.current?.fitBounds(found.bounds,{padding:{top:80,right:55,bottom:190,left:55},duration:400});
-      }
-    }
+    else if(found.bounds&&screen==='map')fitParcel(found.bounds);
   }
   async function findAt(lon:number,lat:number) {
     if(!selected)return;
@@ -285,7 +349,7 @@ export default function App() {
 
   const heading=screen==='home'?'Kisaan':screen==='villages'?'Select location':
     screen==='map'?selected?.name??'Village map':
-    screen==='search'?'Search by khasra':screen==='parcel'?`Khasra ${parcel?.khasra??''}`:'Search by owner';
+    screen==='fields'?'My Fields · ਮੇਰੇ ਖੇਤ':screen==='search'?'Search by khasra':screen==='parcel'?`Khasra ${parcel?.khasra??''}`:'Search by owner';
   const mapAreaEstimate=formatEstimatedMapArea(parcel?.estimatedMapAreaSqFt);
   const mapSub=selected?`${selected.tehsil.name} · ${selected.district.name}`:'Punjab land information';
 
@@ -312,10 +376,38 @@ export default function App() {
       <View style={styles.homeActions}>
         <Action icon="🗺️" title="View village map" sub="Select a district, tehsil and village" onPress={()=>navigate('villages')}/>
         <Action icon="⌕" title="Search by khasra number" sub="Find a specific parcel of land" onPress={()=>selected?navigate('search'):navigate('villages')}/>
+        <Action icon="▱" title="My Fields · ਮੇਰੇ ਖੇਤ" sub="Open your saved fields" onPress={()=>navigate('fields')}/>
         <Action icon="♙" title="Search by owner" sub="Owner-name search (in development)" onPress={()=>navigate('owner')}/>
         <Action icon="◷" title="My recent searches" sub={recent.length?recent.slice(0,2).join(' · '):'Your recent khasra selections this session'} onPress={()=>selected?navigate('search'):navigate('villages')}/>
       </View>
       <Text style={styles.homeNote}>Live source: Punjab BhuNaksha. Information is provisional; check official revenue records for legal purposes.</Text>
+    </ScrollView>}
+
+    {screen==='fields'&&<ScrollView contentContainerStyle={styles.searchPage}>
+      {myFields.error&&<Text style={styles.error} accessibilityLiveRegion="polite">{myFields.error}</Text>}
+      {lookupStatus==='error'&&<Text style={styles.error} accessibilityLiveRegion="polite">{lookupError}</Text>}
+      {lookupStatus==='loading'&&<View style={styles.openingField}>
+        <ActivityIndicator color={GREEN}/>
+        <Text accessibilityLiveRegion="polite" style={styles.muted}>Opening field from BhuNaksha…</Text>
+      </View>}
+      {myFields.fields.length===0&&!myFields.error&&<View style={styles.dataCard}>
+        <Text style={styles.sectionTitle}>No saved fields yet</Text>
+        <Text style={styles.muted}>Open a parcel’s land details and choose Save this field.</Text>
+        <Pressable accessibilityRole="button" style={styles.mainButton} onPress={()=>navigate('villages')}>
+          <Text style={styles.mainButtonText}>Find a field</Text>
+        </Pressable>
+      </View>}
+      {myFields.fields.map(field=><View key={fieldKey(field.village.id,field.plotId)} style={styles.savedField}>
+        <View style={styles.savedFieldAction}>
+          <Action icon="▱" title={fieldTitle(field)}
+            sub={fieldLocation(field)+(field.label?' · Khasra '+field.khasra:'')}
+            disabled={lookupStatus==='loading'} onPress={()=>void openField(field)}/>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel={'Remove '+fieldTitle(field)}
+          style={styles.removeField} disabled={lookupStatus==='loading'} onPress={()=>removeField(field)}>
+          <Text style={styles.secondaryText}>Remove</Text>
+        </Pressable>
+      </View>)}
     </ScrollView>}
 
     {screen==='villages'&&<VillagePicker onClose={back} onSelect={openVillage}/>}
@@ -678,7 +770,7 @@ export default function App() {
           <Text style={styles.pillText}>{item}</Text></Pressable>)}</View></View>}
     </ScrollView>}
 
-    {screen==='parcel'&&parcel&&<ScrollView contentContainerStyle={styles.detailPage}>
+    {screen==='parcel'&&parcel&&<ScrollView contentContainerStyle={styles.detailPage} keyboardShouldPersistTaps="handled">
       <View style={styles.detailTabs}>
         {([{id:'details',title:'Land details'},{id:'owners',title:'Ownership'},{id:'more',title:'More'}] as const)
           .map(item=><Pressable key={item.id} style={[styles.detailTab,parcelTab===item.id&&styles.detailTabOn]}
@@ -694,6 +786,24 @@ export default function App() {
           <Text style={styles.muted}>Source-reported area: {parcel.areaRaw??'Not available'}</Text>
           <Text style={styles.smallNotice}>The source does not independently confirm the unit or legal area.</Text>
         </View>
+        {savedField?<Action icon="✓" title="Saved to My Fields" sub="ਮੇਰੇ ਖੇਤ · View saved fields" onPress={()=>navigate('fields')}/>
+          :namingField?<View style={styles.dataCard}>
+            <Text style={styles.sectionLabel}>Field name (optional) · ਖੇਤ ਦਾ ਨਾਮ</Text>
+            <TextInput accessibilityLabel="Field name (optional)" style={styles.textInput}
+              value={fieldLabel} maxLength={fieldNameLimit} onChangeText={setFieldLabel}
+              returnKeyType="done" onSubmitEditing={saveField}/>
+            {fieldSaveFailed&&<Text style={styles.error} accessibilityLiveRegion="polite">
+              This field could not be saved on this device. Please retry.
+            </Text>}
+            <Pressable accessibilityRole="button" style={styles.mainButton} onPress={saveField}>
+              <Text style={styles.mainButtonText}>Save · ਸੰਭਾਲੋ</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={()=>setNamingField(false)}>
+              <Text style={styles.secondaryText}>Cancel</Text>
+            </Pressable>
+          </View>:<Action icon="▱" title="Save this field · ਖੇਤ ਸੰਭਾਲੋ" sub="Add to My Fields" onPress={()=>{
+            setFieldLabel('');setFieldSaveFailed(false);setNamingField(true);
+          }}/>}
         <View style={styles.dataCard}>
           <InfoRow label="Khasra number" value={parcel.khasra}/>
           <InfoRow label="Map area (BhuNaksha value)" value={parcel.mapAreaRaw}/>
@@ -760,6 +870,10 @@ export default function App() {
   </SafeAreaView>;
 }
 const styles=StyleSheet.create({
+  savedField:{flexDirection:'row',alignItems:'center',gap:4},
+  savedFieldAction:{flex:1,minWidth:0},
+  removeField:{minHeight:48,justifyContent:'center',paddingHorizontal:8},
+  openingField:{flexDirection:'row',alignItems:'center',gap:8},
   screen:{flex:1,backgroundColor:PAPER,paddingTop:Platform.OS==='android'?NativeStatusBar.currentHeight??0:0},
   pageHeader:{minHeight:67,flexDirection:'row',alignItems:'center',paddingHorizontal:14,paddingBottom:10,backgroundColor:'#fff',gap:10},
   back:{width:37,height:42,alignItems:'center',justifyContent:'center'},backSymbol:{fontSize:33,color:'#163D2C'},
