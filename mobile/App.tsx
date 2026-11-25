@@ -12,6 +12,7 @@ import { formatEstimatedMapArea, parcelHighlightPath, readSavedMapAt, type LiveP
 import { VillagePicker } from './VillagePicker';
 import { OpenLayersPilot, type PilotFitRequest } from './OpenLayersPilot';
 import { fieldKey, fieldLocation, fieldNameLimit, fieldTitle, loadFields, makeSavedField, readSavedFieldAt, updateFields, type FieldVillage, type SavedField } from '../shared/my-fields';
+import { matchingOwners, ownerQueryLimit } from '../shared/owner-search';
 import { fieldStorage } from './my-field-storage';
 import { cadastralRasterPaint } from '../shared/raster-paint';
 import { findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
@@ -76,6 +77,7 @@ export default function App() {
   const [savedMap,setSavedMap]=useState<SavedVillageMap|null>(null);
   const [savedSelection,setSavedSelection]=useState<SavedMapFeature['properties']|null>(null);
   const [parcel,setParcel]=useState<LiveParcel|null>(null);
+  const [ownerName,setOwnerName]=useState('');
   const [parcelTab,setParcelTab]=useState<ParcelTab>('details');
   const [lookupStatus,setLookupStatus]=useState<'idle'|'loading'|'error'|'no_hit'|'ready'>('idle');
   const [lookupError,setLookupError]=useState('');
@@ -148,7 +150,7 @@ export default function App() {
     setDetailWindow(null);setDetailCovered(false);setDetailRendered(false);setPilotFit(null);
     setLazyKaramPath(null);
     setSelected(village);setMetadata(null);setParcel(restored??null);setMatches([]);setKhasra('');
-    setParcelTab('details');setNamingField(false);
+    setParcelTab('details');setOwnerName('');setNamingField(false);
     setLookupError('');setLookupStatus(restored?'ready':'idle');
     setSavedMap(null);setSavedSelection(null);setMapMode('live');setRendered(false);
     setMapStatus('loading');setAttempt(x=>x+1);setScreen('map');
@@ -266,7 +268,7 @@ export default function App() {
 
   function selectParcel(found:LiveParcel,openDetails=false) {
     if(chosenId.current!==found.villageId)return;
-    setParcel(found);setParcelTab('details');setNamingField(false);setLookupStatus('ready');
+    setParcel(found);setParcelTab('details');setOwnerName('');setNamingField(false);setLookupStatus('ready');
     setRecent(previous=>[found.khasra,...previous.filter(x=>x!==found.khasra)].slice(0,8));
     if(openDetails)setScreen('parcel');
     else if(found.bounds&&screen==='map')fitParcel(found.bounds);
@@ -347,9 +349,12 @@ export default function App() {
     return()=>listener.remove();
   },[screen,selected]);
 
+  const ownerParcel=parcel?.villageId===selected?.id?parcel:null;
+  const ownerMatches=screen==='parcel'&&parcelTab==='owners'&&parcel
+    ?matchingOwners(parcel.owners,ownerName):[];
   const heading=screen==='home'?'Kisaan':screen==='villages'?'Select location':
     screen==='map'?selected?.name??'Village map':
-    screen==='fields'?'My Fields · ਮੇਰੇ ਖੇਤ':screen==='search'?'Search by khasra':screen==='parcel'?`Khasra ${parcel?.khasra??''}`:'Search by owner';
+    screen==='fields'?'My Fields · ਮੇਰੇ ਖੇਤ':screen==='search'?'Search by khasra':screen==='parcel'?`Khasra ${parcel?.khasra??''}`:'Parcel ownership';
   const mapAreaEstimate=formatEstimatedMapArea(parcel?.estimatedMapAreaSqFt);
   const mapSub=selected?`${selected.tehsil.name} · ${selected.district.name}`:'Punjab land information';
 
@@ -377,7 +382,7 @@ export default function App() {
         <Action icon="🗺️" title="View village map" sub="Select a district, tehsil and village" onPress={()=>navigate('villages')}/>
         <Action icon="⌕" title="Search by khasra number" sub="Find a specific parcel of land" onPress={()=>selected?navigate('search'):navigate('villages')}/>
         <Action icon="▱" title="My Fields · ਮੇਰੇ ਖੇਤ" sub="Open your saved fields" onPress={()=>navigate('fields')}/>
-        <Action icon="♙" title="Search by owner" sub="Owner-name search (in development)" onPress={()=>navigate('owner')}/>
+        <Action icon="♙" title="Find an owner on a parcel" sub="Search a parcel’s BhuNaksha ownership entries" onPress={()=>navigate('owner')}/>
         <Action icon="◷" title="My recent searches" sub={recent.length?recent.slice(0,2).join(' · '):'Your recent khasra selections this session'} onPress={()=>selected?navigate('search'):navigate('villages')}/>
       </View>
       <Text style={styles.homeNote}>Live source: Punjab BhuNaksha. Information is provisional; check official revenue records for legal purposes.</Text>
@@ -825,18 +830,35 @@ export default function App() {
           <Text style={styles.secondaryText}>← Show parcel on cadastral map</Text></Pressable>
       </>}
       {parcelTab==='owners'&&<>
-        <Text style={styles.sectionTitle}>Ownership information</Text>
+        <Text style={styles.sectionTitle}>Ownership · Khasra {parcel.khasra}</Text>
         {!parcel.ownershipAvailable?<View style={styles.dataCard}>
-          <Text style={styles.actionTitle}>Ownership data not available</Text>
-          <Text style={styles.muted}>BhuNaksha did not provide owner information for this parcel. This does not mean the parcel has no owner.</Text>
-        </View>:parcel.owners.map((o,i)=><View key={i} style={styles.dataCard}>
-          <Text style={styles.ownerIndex}>Owner entry {i+1}</Text>
-          <Text style={styles.ownerName}>{o.fullName}</Text>
-          <InfoRow label="Recorded share" value={o.share}/>
-          <InfoRow label="Khewat number" value={o.khewat}/>
-          <InfoRow label="Recorded field area" value={o.fieldArea}/>
-          <InfoRow label="Land type" value={o.landType}/>
-        </View>)}
+          <Text style={styles.actionTitle}>Ownership data unavailable</Text>
+          <Text style={styles.muted}>BhuNaksha did not provide ownership entries for this parcel.</Text>
+        </View>:<>
+          <View style={styles.dataCard}>
+            <Text style={styles.actionTitle}>Search owner or family name</Text>
+            <TextInput accessibilityLabel="Search owner or family name" style={styles.textInput}
+              value={ownerName} maxLength={ownerQueryLimit} onChangeText={setOwnerName} placeholder="ਮਾਲਕ ਦਾ ਨਾਮ"
+              autoCapitalize="none" autoCorrect={false} returnKeyType="search"/>
+            <Text style={styles.muted}>Use the spelling shown in BhuNaksha.</Text>
+            {ownerName!==''&&<Pressable accessibilityRole="button" style={styles.clearOwnerQuery}
+              onPress={()=>setOwnerName('')}>
+              <Text style={styles.secondaryText}>Clear name search</Text>
+            </Pressable>}
+          </View>
+          <Text accessibilityLiveRegion="polite" style={styles.muted}>
+            {ownerMatches.length===0?'No matching owner name in this parcel’s entries.':
+              `Showing ${ownerMatches.length} of ${parcel.owners.length} BhuNaksha entries`}
+          </Text>
+          {ownerMatches.map(({owner,number})=><View key={number} style={styles.dataCard}>
+            <Text style={styles.ownerIndex}>Owner entry {number}</Text>
+            <Text style={styles.ownerName}>{owner.fullName}</Text>
+            <InfoRow label="Recorded share" value={owner.share}/>
+            <InfoRow label="Khewat number" value={owner.khewat}/>
+            <InfoRow label="Recorded field area" value={owner.fieldArea}/>
+            <InfoRow label="Land type" value={owner.landType}/>
+          </View>)}
+        </>}
         <Text style={styles.smallNotice}>Shares are shown exactly as supplied. Their scope may be a revenue holding, not the selected parcel. Do not assume they add up to 100%.</Text>
       </>}
       {parcelTab==='more'&&<View style={styles.dataCard}>
@@ -845,16 +867,23 @@ export default function App() {
         <InfoRow label="Original plot ID" value={parcel.plotId}/>
         <Text style={styles.smallNotice}>{parcel.notice}</Text>
       </View>}
-      <Text style={styles.detailSource}>Live Punjab BhuNaksha · Retrieved {dateOnly(parcel.checkedAt)}. Verify official Jamabandi and revenue records for current ownership.</Text>
+      <Text style={styles.detailSource}>Live Punjab BhuNaksha · Retrieved {dateOnly(parcel.checkedAt)}. Confirm current ownership with the Punjab Revenue Department.</Text>
     </ScrollView>}
 
     {screen==='owner'&&<ScrollView contentContainerStyle={styles.searchPage}>
-      <View style={styles.underConstruction}><Text style={styles.bigIcon}>♙</Text>
-        <Text style={styles.sectionTitle}>Owner search is next</Text>
-        <Text style={styles.muted}>Punjab BhuNaksha provides owner information for individual parcels, but we cannot yet search all parcels reliably by an owner's name and family details.</Text>
-        <Text style={styles.smallNotice}>We will not pretend that two people with the same name are the same landowner. Parcel ownership can already be viewed under Parcel Details.</Text>
-        <Pressable style={styles.mainButton} onPress={()=>navigate('villages')}>
-          <Text style={styles.mainButtonText}>Explore village map</Text></Pressable>
+      <View style={styles.ownerSearch}>
+        <Text style={styles.sectionTitle}>{ownerParcel?'Search the selected parcel':'Choose a parcel'}</Text>
+        <Text style={styles.muted}>Open a parcel’s Ownership tab to search the names recorded by Punjab BhuNaksha.</Text>
+        {ownerParcel&&<Pressable accessibilityRole="button" style={styles.mainButton} onPress={()=>{
+          setParcelTab('owners');setOwnerName('');navigate('parcel');
+        }}><Text style={styles.mainButtonText}>Open ownership for Khasra {ownerParcel.khasra}</Text></Pressable>}
+        <Pressable accessibilityRole="button" style={styles.secondaryButton}
+          onPress={()=>navigate(selected?'search':'villages')}>
+          <Text style={styles.secondaryText}>Find a parcel by khasra</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={goToMap}>
+          <Text style={styles.secondaryText}>Choose a parcel on the map</Text>
+        </Pressable>
       </View>
     </ScrollView>}
 
@@ -948,6 +977,6 @@ const styles=StyleSheet.create({
   ownerIndex:{fontSize:12,color:'#698277',marginTop:8,fontWeight:'700'},
   ownerName:{fontSize:17,color:'#163D2B',fontWeight:'700',lineHeight:25,marginBottom:5},
   detailSource:{fontSize:11.5,color:'#637668',lineHeight:18,padding:5},
-  underConstruction:{gap:12,backgroundColor:'white',padding:22,borderWidth:1,borderColor:'#E0E9E0',borderRadius:12},
-  bigIcon:{fontSize:37,color:GREEN},
+  clearOwnerQuery:{minHeight:44,alignSelf:'flex-start',justifyContent:'center'},
+  ownerSearch:{gap:12,backgroundColor:'white',padding:22,borderWidth:1,borderColor:'#E0E9E0',borderRadius:12},
 });

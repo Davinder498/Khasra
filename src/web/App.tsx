@@ -31,6 +31,7 @@ export function App() {
   const [karamError, setKaramError] = useState('');
   const [savedSelection, setSavedSelection] = useState<SavedMapFeature['properties'] | null>(null);
   const [parcel, setParcel] = useState<LiveParcel | null>(null);
+  const [parcelInitialTab, setParcelInitialTab] = useState<'details' | 'owners'>('details');
   const [lookup, setLookup] = useState<Lookup>({ status: 'idle' });
   const [khasra, setKhasra] = useState('');
   const [matches, setMatches] = useState<KhasraMatch[]>([]);
@@ -165,7 +166,10 @@ export function App() {
     setLookup({ status: 'ready' });
     setRecent(previous => [found.khasra, ...previous.filter(item => item !== found.khasra)].slice(0, 8));
     if (found.bounds) setFit({ bounds: found.bounds, parcel: true });
-    if (details) setScreen('parcel');
+    if (details) {
+      setParcelInitialTab('details');
+      setScreen('parcel');
+    }
   }
 
   async function lookupParcel(task: (signal: AbortSignal) => Promise<void>) {
@@ -255,10 +259,11 @@ export function App() {
     });
   }
 
+  const ownerParcel = parcel?.villageId === selected?.id ? parcel : null;
   const villageContext = selected ? `${selected.tehsil.name} · ${selected.district.name}` : '';
   const title = {
     home: 'Kisaan', villages: 'Select location', map: selected?.name ?? 'Village map',
-    search: 'Search by khasra', parcel: `Khasra ${parcel?.khasra ?? ''}`, owner: 'Search by owner', fields: 'My Fields · ਮੇਰੇ ਖੇਤ',
+    search: 'Search by khasra', parcel: `Khasra ${parcel?.khasra ?? ''}`, owner: 'Parcel ownership', fields: 'My Fields · ਮੇਰੇ ਖੇਤ',
   }[screen];
 
   return <div className="app">
@@ -285,7 +290,7 @@ export function App() {
         <Action icon="🗺️" title="View village map" sub="Select a district, tehsil and village" onClick={() => navigate('villages')} />
         <Action icon="⌕" title="Search by khasra number" sub="Find a specific parcel of land" onClick={showSearch} />
         <Action icon="▱" title="My Fields · ਮੇਰੇ ਖੇਤ" sub="Open your saved fields" onClick={() => navigate('fields')} />
-        <Action icon="♙" title="Search by owner" sub="Owner-name search (in development)" onClick={() => navigate('owner')} />
+        <Action icon="♙" title="Find an owner on a parcel" sub="Search a parcel’s BhuNaksha ownership entries" onClick={() => navigate('owner')} />
         <Action icon="◷" title="My recent searches"
           sub={recent.length ? recent.slice(0, 2).join(' · ') : 'Your recent khasra selections this session'} onClick={showSearch} />
         <p className="small-notice home-note">Live source: Punjab BhuNaksha. Information is provisional. Check official revenue records for legal purposes.</p>
@@ -347,7 +352,10 @@ export function App() {
                 onClick={() => setLookup({ status: 'idle' })}>×</button>
               <h2 id="parcel-result-title" aria-live="polite">Khasra {parcelResult.khasra}</h2>
               <p className="muted">Area from BhuNaksha: {parcelResult.areaRaw ?? 'Not available'} (source units not confirmed)</p>
-              <button type="button" className="main-button" onClick={() => navigate('parcel')}>View parcel details →</button>
+              <button type="button" className="main-button" onClick={() => {
+                setParcelInitialTab('details');
+                navigate('parcel');
+              }}>View parcel details →</button>
             </section> : <div className="parcel-lookup-card" role="status">
               <span className="spinner" aria-hidden="true" />
               <p>Finding parcel from BhuNaksha…</p>
@@ -388,17 +396,20 @@ export function App() {
     </main>}
 
     {screen === 'parcel' && parcel && <ParcelDetails key={fieldKey(parcel.villageId, parcel.plotId)} parcel={parcel}
-      hasKaram={karamAvailable} onMap={karam => showMap(true, karam)}
+      initialTab={parcelInitialTab} hasKaram={karamAvailable} onMap={karam => showMap(true, karam)}
       savedField={savedField || undefined} saveField={saveField} openFields={() => navigate('fields')} />}
 
     {screen === 'owner' && <main className="scroll-page">
       <div className="content-width search-content">
         <section className="owner-search data-card">
-          <span className="owner-icon" aria-hidden="true">♙</span>
-          <h2>Owner search is next</h2>
-          <p className="muted">Punjab BhuNaksha provides owner information for individual parcels. Search across parcels by owner name and family details is still in development.</p>
-          <p className="small-notice">Parcel ownership is available under Parcel Details when supplied by the source.</p>
-          <button type="button" className="main-button" onClick={() => navigate('villages')}>Explore village map</button>
+          <h2>{ownerParcel ? 'Search the selected parcel' : 'Choose a parcel'}</h2>
+          <p className="muted">Open a parcel’s Ownership tab to search the names recorded by Punjab BhuNaksha.</p>
+          {ownerParcel && <button type="button" className="main-button" onClick={() => {
+            setParcelInitialTab('owners');
+            navigate('parcel');
+          }}>Open ownership for Khasra {ownerParcel.khasra}</button>}
+          <button type="button" className="secondary-button" onClick={showSearch}>Find a parcel by khasra</button>
+          <button type="button" className="secondary-button" onClick={() => showMap()}>Choose a parcel on the map</button>
         </section>
       </div>
     </main>}
