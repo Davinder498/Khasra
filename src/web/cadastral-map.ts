@@ -78,9 +78,21 @@ export function createCadastralMap(options: MapOptions) {
       text: new Text({ text: feature.get('khasra') ?? '', fill: new Fill({ color: '#245336' }), overflow: false }),
     }),
   });
+  const calculatedLayer = new VectorLayer({
+    visible: false, declutter: true,
+    source: new VectorSource({
+      features: saved?.calculatedLabels ? new GeoJSON().readFeatures(saved.calculatedLabels, {
+        dataProjection: geographic, featureProjection: display,
+      }) : [],
+    }),
+    style: feature => new Style({ text: new Text({
+      text: feature.get('label'), font: '12px sans-serif', offsetY: -7,
+      fill: new Fill({ color: '#245336' }), stroke: new Stroke({ color: '#fff', width: 3 }),
+    }) }),
+  });
   const view = new View({ projection: display, minZoom: 12, maxZoom: 19, enableRotation: false });
   const map = new Map({
-    target, view, layers: [overview, overviewKaram, detail, detailKaram, highlight, savedLayer],
+    target, view, layers: [overview, overviewKaram, detail, detailKaram, highlight, savedLayer, calculatedLayer],
     controls: [], interactions: defaults({ altShiftDragRotate: false, pinchRotate: false }),
   });
   const lifetime = new AbortController();
@@ -206,6 +218,7 @@ export function createCadastralMap(options: MapOptions) {
       }) : null);
     },
     setKaram(visible: boolean) {
+      calculatedLayer.setVisible(Boolean(saved) && visible);
       showKaram = visible && !saved;
       karamRequest?.abort();
       options.onKaramError('');

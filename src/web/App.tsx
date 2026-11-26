@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   readSavedMapAt, type KhasraMatch, type KhasraMatches, type LiveParcel, type SavedVillageMap,
 } from '../../shared/client-api';
-import { findSavedParcelAt, type SavedMapFeature } from '../../shared/saved-map';
+import { searchSavedKhasra, findSavedParcelAt, type SavedMapFeature } from '../../shared/saved-map';
 import type { KaramAvailability, VillageMap } from '../../shared/villages';
 import { apiPath, errorMessage, readApi } from './api';
 import { MapCanvas, type FitRequest } from './MapCanvas';
@@ -213,6 +213,11 @@ export function App() {
 
   async function getDetails(match: KhasraMatch, signal: AbortSignal) {
     if (!villageId) return;
+    if (saved) {
+      const found = saved.features.find(feature => feature.properties.sourcePlotId === match.plotId);
+      if (found) { setSavedSelection(found.properties); navigate('map'); }
+      return;
+    }
     const result = await readApi<LiveParcel>(apiPath('/api/punjab/parcel-detail', { village: villageId, ...match }), signal);
     if (!signal.aborted) selectParcel(result, true);
   }
@@ -227,6 +232,13 @@ export function App() {
       return;
     }
     void lookupParcel(async signal => {
+      if (saved) {
+        const results = searchSavedKhasra(saved.features, query);
+        setMatches(results);
+        if (results.length === 1) await getDetails(results[0], signal);
+        else setLookup({ status: results.length ? 'ready' : 'no_hit' });
+        return;
+      }
       const data = await readApi<KhasraMatches>(apiPath('/api/punjab/parcel-search', {
         village: villageId, khasra: query,
       }), signal);
@@ -304,11 +316,11 @@ export function App() {
     {screen === 'villages' && <VillagePicker onSelect={selectVillage} onClose={back} />}
 
     {selected && <main className="map-page" hidden={screen !== 'map'}>
-      <div className="map-tabs"><span>Cadastral map</span><span>Satellite · later</span></div>
+      <div className="map-tabs"><span>{saved ? 'Saved village map' : 'Cadastral map'}</span><span>Satellite · later</span></div>
       <div className="map-area">
         {mapMetadata?.bounds && <MapCanvas key={`${attempt}:${mapLoad.phase}`}
           id={selected.id} bounds={mapMetadata.bounds} ready={mapReady} saved={saved}
-          showKaram={mapReady && karamAvailable && showKaram} plot={parcel?.plotId ?? null} fit={screen === 'map' ? fit : null}
+          showKaram={mapReady && (saved ? Boolean(saved.calculatedLabels) : karamAvailable) && showKaram} plot={parcel?.plotId ?? null} fit={screen === 'map' ? fit : null}
           onTap={findAt} onReady={() => setRendered(true)} onError={onMapError} onKaramError={setKaramError} />}
         {(mapLoad.phase === 'loading' || (mapMetadata && !mapReady)) &&
           <div className="map-overlay" role="status"><span className="spinner" aria-hidden="true" />
@@ -324,8 +336,8 @@ export function App() {
         </div>}
         {mapReady && <>
           <div className="map-tools">
-            {!saved && karamAvailable && <button type="button" className="pill" aria-pressed={showKaram}
-              onClick={() => setShowKaram(value => !value)}>{showKaram ? '✓ Karam labels' : 'Show Karam labels'}</button>}
+            {(saved ? saved.calculatedLabels : karamAvailable) && <button type="button" className="pill" aria-pressed={showKaram}
+              onClick={() => setShowKaram(value => !value)}>{saved ? 'Calculated Karam' : showKaram ? '✓ Karam labels' : 'Show Karam labels'}</button>}
             <button type="button" className="pill fit-map" onClick={() => {
               if (mapMetadata?.bounds) setFit({ bounds: mapMetadata.bounds, parcel: false });
             }}>Fit map</button>
@@ -333,12 +345,12 @@ export function App() {
           </div>
           {!findingParcel && !parcelResult && <div className="selection-panel">
             {saved ? <>
-              <p className="backup-notice">Saved map · May be outdated. Original Karam and ownership details are not included.</p>
+              <p className="backup-notice">{saved.calculatedLabels ? 'Calculated from saved parcel boundaries.' : 'Calculated Karam unavailable.'} Original Bhunaksha markings appear on the live map where available.</p>
               {savedSelection ? <>
                 <h2>Khasra {savedSelection.khasra || 'Not recorded by source'}</h2>
                 <p className="muted">Saved map area: {savedSelection.mapAreaRaw ?? 'Not available'} (source units unverified)</p>
               </> : <p className="muted">Tap a saved parcel to see its recorded khasra and map area.</p>}
-              <p className="backup-notice">Source checks: {dateOnly(saved.metadata.oldestSourceCheck)}–{dateOnly(saved.metadata.latestSourceCheck)}. Verify official records.</p>
+              <p className="backup-notice">Source checks: {dateOnly(saved.metadata.oldestSourceCheck)}–{dateOnly(saved.metadata.latestSourceCheck)}. Saved copy may be outdated. Verify official records.</p>
             </> : <>
                 <h2>Tap a parcel on the map</h2>
                 <p className="muted" aria-live="polite">{lookup.status === 'no_hit' ? 'No parcel found at that point.'
@@ -379,12 +391,12 @@ export function App() {
           <button type="submit" className="main-button" disabled={!selected || lookup.status === 'loading'}>
             {lookup.status === 'loading' ? 'Searching live source…' : '⌕ Search khasra'}</button>
         </form>
-        {lookup.status === 'no_hit' && <p className="muted" role="status">No matching khasra found in the live village map.</p>}
+        {lookup.status === 'no_hit' && <p className="muted" role="status">No matching khasra found in the {saved ? 'saved' : 'live'} village map.</p>}
         {lookup.status === 'error' && <p className="error-text" role="alert">{lookup.message}</p>}
         {matches.length > 0 && <section className="results-group">
           <h2>{matches.length} matching parcel{matches.length === 1 ? '' : 's'}</h2>
           {matches.map(match => <Action key={match.plotId} icon="🗺️" title={`Khasra ${match.khasra}`}
-            sub={`${selected?.name} · BhuNaksha live record`} onClick={() => void lookupParcel(signal => getDetails(match, signal))} />)}
+            sub={`${selected?.name} · ${saved ? 'Saved parcel ' + match.plotId : 'BhuNaksha live record'}`} onClick={() => void lookupParcel(signal => getDetails(match, signal))} />)}
           <p className="small-notice">Repeated khasra labels are shown separately where the source supplies different parcel IDs.</p>
         </section>}
         {recent.length > 0 && <section className="results-group">

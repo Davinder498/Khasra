@@ -15,7 +15,7 @@ import { fieldKey, fieldLocation, fieldNameLimit, fieldTitle, loadFields, makeSa
 import { matchingOwners, ownerQueryLimit } from '../shared/owner-search';
 import { fieldStorage } from './my-field-storage';
 import { cadastralRasterPaint } from '../shared/raster-paint';
-import { findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
+import { searchSavedKhasra, findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
 import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, imageWindowCoversBounds, needsDetailImage, detailImageAllowed, imageWindowKey, type LiveImageWindow } from '../shared/map-image';
 
 type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner' | 'fields';
@@ -62,6 +62,7 @@ export default function App() {
   // production releases do not log cadastral map interaction.
   const zoomTrace=process.env.EXPO_PUBLIC_KHASRA_ZOOM_TRACE==='1';
   const chosenId=useRef<string|null>(null);
+  const backupController=useRef<AbortController|null>(null);
   const lookupController=useRef<AbortController|null>(null);
   const karamController=useRef<AbortController|null>(null);
   const [screen,setScreen]=useState<Screen>('home');
@@ -116,12 +117,14 @@ export default function App() {
   const highlightTiles=highlighted
     ? parcelHighlightPath(selected!.id, highlighted.plotId)
     : null;
+  const showCalculated=Boolean(showingSaved && savedMap?.calculatedLabels && showKaram);
   const mapStyle=useMemo<StyleSpecification>(()=>({
     version:8,name:'Kisaan Punjab cadastral map',
     // Live Bhunaksha imagery is a single viewport ImageSource, not
     // independent WMS square tiles that label one parcel multiple times.
     sources:showingSaved?{
       savedParcels:{type:'geojson',data:savedMap},
+      ...(savedMap?.calculatedLabels && { calculatedKaram:{type:'geojson',data:savedMap.calculatedLabels} }),
     } as StyleSpecification['sources']:{} as StyleSpecification['sources'],
     layers:[
       {id:'canvas',type:'background' as const,paint:{'background-color':'#f9f5e8'}},
@@ -130,9 +133,14 @@ export default function App() {
         {id:'saved-outline',type:'line' as const,source:'savedParcels',paint:{'line-color':'#387047','line-width':1.4}},
         {id:'saved-khasra',type:'symbol' as const,source:'savedParcels',
           layout:{'text-field':'{khasra}','text-size':11},paint:{'text-color':'#245336'}},
+        ...(showCalculated ? [{
+          id:'calculated-karam',type:'symbol' as const,source:'calculatedKaram',
+          layout:{'text-field':'{label}','text-size':12,'text-anchor':'bottom' as const},
+          paint:{'text-color':'#245336','text-halo-color':'#ffffff','text-halo-width':1},
+        }] : []),
       ]:[]),
     ],
-  }),[savedMap,showingSaved]);
+  }),[savedMap,showingSaved,showCalculated]);
 
   const openVillage=useCallback((village:FieldVillage,restored?:LiveParcel)=>{
     lookupController.current?.abort();
@@ -178,7 +186,7 @@ export default function App() {
           cause instanceof Error?cause.message:'Unable to load the map.');}
       }finally{clearTimeout(timer);}
     })();
-    return()=>{active=false;controller.abort();clearTimeout(timer);};
+    return()=>{active=false;controller.abort();backupController.current?.abort();backupController.current=null;clearTimeout(timer);};
   },[selected,attempt]);
 
   // Find original Karam imagery only AFTER MapLibre finishes the base map.
@@ -303,6 +311,12 @@ export default function App() {
     lookupController.current?.abort();
     const controller=new AbortController();lookupController.current=controller;
     setMatches([]);setLookupError('');setLookupStatus('loading');
+    if(showingSaved && savedMap){
+      const results=searchSavedKhasra(savedMap.features,q);
+      setMatches(results);setLookupStatus(results.length?'ready':'no_hit');
+      if(results.length===1)await getDetails(results[0],controller);
+      return;
+    }
     try {
       const result=await readApi<KhasraMatches>(
         `/api/punjab/parcel-search?village=${selected.id}&khasra=${encodeURIComponent(q)}`,controller.signal);
@@ -314,6 +328,11 @@ export default function App() {
   }
   async function getDetails(match:KhasraMatch,provided?:AbortController) {
     if(!selected)return;
+    if(showingSaved && savedMap){
+      const found=savedMap.features.find(feature=>feature.properties.sourcePlotId===match.plotId);
+      if(found){setSavedSelection(found.properties);goToMap();}
+      return;
+    }
     if(!provided)lookupController.current?.abort();
     const controller=provided??new AbortController();
     lookupController.current=controller;
@@ -325,6 +344,29 @@ export default function App() {
       if(!controller.signal.aborted)selectParcel(result,true);
     }catch(e){if(!controller.signal.aborted){setLookupStatus('error');setLookupError(e instanceof Error?e.message:'Could not load parcel details.');}}
   }
+  async function handleMapFailure(message:string) {
+    if(mapMode!=='live'||!current?.backupMapPath){
+      setMapError(message);setMapStatus('error');return;
+    }
+    if(backupController.current)return;
+    const controller=new AbortController();
+    backupController.current=controller;
+    const expected=selected?.id;
+    const timer=setTimeout(()=>controller.abort(),30000);
+    setMapStatus('loading');setRendered(false);
+    try{
+      const saved=await readSavedMapAt(apiBase,current,controller.signal);
+      if(backupController.current!==controller||chosenId.current!==expected)return;
+      setSavedMap(saved);setMapMode('saved');setMapStatus('ready');
+    }catch{
+      if(backupController.current!==controller||chosenId.current!==expected)return;
+      setMapError('Live map unavailable. The emergency copy could not be loaded.');setMapStatus('error');
+    }finally{
+      clearTimeout(timer);
+      if(backupController.current===controller)backupController.current=null;
+    }
+  }
+
   function navigate(next: Screen) {
     if(screen===next)return;
     lookupController.current?.abort();
@@ -419,7 +461,7 @@ export default function App() {
 
     {screen==='map'&&<View style={styles.mapPage}>
       <View style={styles.mapTabs}>
-        <View style={styles.mapTabActive}><Text style={styles.mapTabActiveText}>Cadastral map</Text></View>
+        <View style={styles.mapTabActive}><Text style={styles.mapTabActiveText}>{showingSaved?'Saved village map':'Cadastral map'}</Text></View>
         <View style={styles.mapTabDisabled}><Text style={styles.mapTabDisabledText}>Satellite · later</Text></View>
       </View>
       <View style={styles.mapArea}>
@@ -427,7 +469,7 @@ export default function App() {
           <OpenLayersPilot key={`${selected!.id}-${attempt}`} village={selected!.id}
             karam={Boolean(lengthTiles)} plot={highlighted?.plotId??null} fit={pilotFit}
             onReady={()=>setRendered(true)} onTap={(lon,lat)=>void findAt(lon,lat)}
-            onError={message=>{setMapError(message);setMapStatus('error');}}/>}
+            onError={message=>void handleMapFailure(message)}/>}
         {mapStatus==='ready'&&current?.available&&bounds&&(!openLayersTest||showingSaved)&&
           <Map key={`${selected!.id}-${attempt}-${mapMode}`} testID="village-map"
             style={StyleSheet.absoluteFill} mapStyle={mapStyle} dragPan touchZoom doubleTapZoom
@@ -602,20 +644,7 @@ export default function App() {
                 }
               },180);
             }}
-            onDidFailLoadingMap={()=>{
-              if(mapMode==='live'&&current.backupMapPath){
-                const expected=selected?.id;setMapStatus('loading');setRendered(false);
-                const controller=new AbortController();
-                readSavedMapAt(apiBase,current,controller.signal).then(saved=>{
-                  if(chosenId.current!==expected)return;
-                  setSavedMap(saved);setMapMode('saved');setMapStatus('ready');
-                }).catch(()=>{
-                  if(chosenId.current!==expected)return;
-                  setMapError('Live map unavailable; the emergency copy could not be loaded.');
-                  setMapStatus('error');
-                });
-              }else{setMapError('Could not render the cadastral map.');setMapStatus('error');}
-            }}>
+            onDidFailLoadingMap={()=>void handleMapFailure('Could not render the cadastral map.')}>
             <Camera ref={camera} initialViewState={initialCameraView}
               minZoom={12} maxZoom={19}/>
             {!showingSaved&&overviewWindow&&
@@ -681,11 +710,11 @@ export default function App() {
           <Pressable style={styles.mainButton} onPress={()=>setAttempt(n=>n+1)}><Text style={styles.mainButtonText}>Retry live map</Text></Pressable>
         </View>}
         {rendered&&mapStatus==='ready'&&<View style={styles.mapTools}>
-          {!showingSaved&&karamPath&&<Pressable accessibilityRole="switch"
-            accessibilityLabel="Karam labels" accessibilityState={{checked:showKaram}}
+          {(showingSaved?savedMap?.calculatedLabels:karamPath)&&<Pressable accessibilityRole="switch"
+            accessibilityLabel={showingSaved?'Calculated Karam':'Karam labels'} accessibilityState={{checked:showKaram}}
             style={[styles.pill,showKaram&&styles.pillActive]} onPress={()=>setShowKaram(v=>!v)}>
             <Text style={[styles.pillText,showKaram&&styles.pillActiveText]}>
-              {showKaram?'✓ Karam labels':'Show Karam labels'}</Text>
+              {showingSaved?'Calculated Karam':showKaram?'✓ Karam labels':'Show Karam labels'}</Text>
           </Pressable>}
           <Pressable style={styles.pill} onPress={()=>{
             if(openLayersTest&&!showingSaved){
@@ -701,12 +730,12 @@ export default function App() {
         </View>}
         {rendered&&mapStatus==='ready'&&!findingParcel&&!parcelResult&&<View style={styles.selectionPanel}>
           {showingSaved?<View>
-            <Text style={styles.backupNotice}>Saved map · May be outdated. Original Karam and ownership details are not included.</Text>
+            <Text style={styles.backupNotice}>{savedMap?.calculatedLabels?'Calculated from saved parcel boundaries.':'Calculated Karam unavailable.'} Original Bhunaksha markings appear on the live map where available.</Text>
             {savedSelection?<View>
               <Text style={styles.selectionTitle}>Khasra {savedSelection.khasra||'Not recorded by source'}</Text>
               <Text style={styles.muted}>Saved map area: {savedSelection.mapAreaRaw??'Not available'} (source units unverified)</Text>
             </View>:<Text style={styles.muted}>Tap a saved parcel to see its recorded khasra and map area.</Text>}
-            <Text style={styles.backupNotice}>Source checks: {dateOnly(savedMap?.metadata.oldestSourceCheck)}–{dateOnly(savedMap?.metadata.latestSourceCheck)}. Verify official records.</Text>
+            <Text style={styles.backupNotice}>Source checks: {dateOnly(savedMap?.metadata.oldestSourceCheck)}–{dateOnly(savedMap?.metadata.latestSourceCheck)}. Saved copy may be outdated. Verify official records.</Text>
           </View>:<View>
               <Text style={styles.selectionTitle}>Tap a parcel on the map</Text>
               <Text style={styles.muted}>{lookupStatus==='no_hit'?'No parcel found at that point.':
@@ -756,7 +785,7 @@ export default function App() {
         disabled={!selected||lookupStatus==='loading'} onPress={()=>void searchKhasra()}>
         <Text style={styles.mainButtonText}>{lookupStatus==='loading'?'Searching live source…':'⌕  Search khasra'}</Text></Pressable>
       {lookupStatus==='loading'&&<ActivityIndicator color={GREEN}/>}
-      {lookupStatus==='no_hit'&&<Text style={styles.empty}>No matching khasra found in the live village map.</Text>}
+      {lookupStatus==='no_hit'&&<Text style={styles.empty}>No matching khasra found in the {showingSaved?'saved':'live'} village map.</Text>}
       {lookupStatus==='error'&&<Text style={styles.error}>{lookupError}</Text>}
       {matches.length>0&&<View style={styles.resultsGroup}>
         <Text style={styles.sectionTitle}>{matches.length} matching parcel{matches.length===1?'':'s'}</Text>
@@ -764,7 +793,7 @@ export default function App() {
           onPress={()=>void getDetails(match)}>
           <Text style={styles.resultIcon}>🗺️</Text>
           <View style={{flex:1}}><Text style={styles.actionTitle}>Khasra {match.khasra}</Text>
-            <Text style={styles.muted}>{selected?.name} · BhuNaksha live record</Text></View>
+            <Text style={styles.muted}>{selected?.name} · {showingSaved?'Saved parcel '+match.plotId:'BhuNaksha live record'}</Text></View>
           <Text style={styles.chevron}>›</Text>
         </Pressable>)}
         <Text style={styles.smallNotice}>Repeated khasra labels are shown separately where the source supplies different parcel IDs.</Text>
