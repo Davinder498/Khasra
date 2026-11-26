@@ -1,5 +1,6 @@
 import type { Config } from '@netlify/functions';
 import { createClient } from '@supabase/supabase-js';
+import { calculateSavedBoundaries } from '../../shared/calculated-karam';
 import { fail, query, villageId } from '../lib/http';
 
 // Emergency map uses only stored, reconciled polygons. No Punjab BhuNaksha
@@ -70,6 +71,9 @@ export default async function handler(request: Request): Promise<Response> {
     const result = {
       type: 'FeatureCollection',
       features: approvedFeatures,
+      ...(projection === 'native' ? { calculatedBoundaries: calculateSavedBoundaries({
+        metadata: { projection }, features: approvedFeatures,
+      }) } : {}),
       metadata: {
         source: 'Kisaan saved copy of Punjab BhuNaksha',
         villageId: id,

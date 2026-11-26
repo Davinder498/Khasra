@@ -69,6 +69,7 @@ describe('closed-by-default saved cadastral map backup', () => {
     expect(response.status).toBe(200);
     const map = await response.json();
     expect(map.type).toBe('FeatureCollection');
+    expect(map.calculatedBoundaries).toBeUndefined();
     expect(map.features).toHaveLength(1);
     expect(map.features[0].properties).toEqual({
       sourcePlotId:'opaque-id-1',khasra:'1//23',mapAreaRaw:'4046.86',
@@ -91,7 +92,12 @@ describe('closed-by-default saved cadastral map backup', () => {
     }),{headers:{'content-type':'application/json'}}));
     const response = await backup(request(path+'&projection=native'));
     expect(response.status).toBe(200);
-    expect((await response.json()).metadata.projection).toBe('native');
+    const result = await response.json();
+    expect(result.metadata.projection).toBe('native');
+    expect(result.metadata.originalKaramAnnotationsAvailable).toBe(false);
+    expect(result.calculatedBoundaries).toHaveLength(3);
+    expect(result.calculatedBoundaries.every((edge: { karam: number }) => edge.karam > 0)).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
   it('fails closed on wrong project, missing key, invalid map metadata and upstream errors', async () => {
     vi.stubEnv('KISAAN_BACKUP_PUBLISH_APPROVED','true');
