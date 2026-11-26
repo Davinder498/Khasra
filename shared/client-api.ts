@@ -40,6 +40,11 @@ export interface KhasraMatches { results: KhasraMatch[]; count: number; checkedA
 export interface SavedVillageMap {
   type: 'FeatureCollection';
   features: SavedMapFeature[];
+  calculatedLabels?: {
+    type: 'FeatureCollection';
+    features: { type: 'Feature'; geometry: { type: 'Point'; coordinates: number[] };
+      properties: { label: string } }[];
+  };
   metadata: { villageId: string; oldestSourceCheck: string | null; latestSourceCheck: string | null; notice: string };
 }
 
@@ -54,7 +59,7 @@ export async function readApiAt<T>(base: string, path: string, signal: AbortSign
 
 export async function readSavedMapAt(base: string, map: VillageMap, signal: AbortSignal): Promise<SavedVillageMap> {
   if (!map.backupMapPath) throw new Error('No saved map is available.');
-  const data = await readApiAt<SavedVillageMap>(base, map.backupMapPath, signal);
+  const data = await readApiAt<SavedVillageMap>(base, map.backupMapPath + '&measurements=calculated', signal);
   if (data?.type !== 'FeatureCollection' || !Array.isArray(data.features) ||
       !data.features.length || data.features.length > 2000 ||
       data.metadata?.villageId !== map.village.id) {

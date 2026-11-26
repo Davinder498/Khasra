@@ -1,5 +1,6 @@
 import type { Config } from '@netlify/functions';
 import { createClient } from '@supabase/supabase-js';
+import { toLonLat } from 'ol/proj.js';
 import { calculateSavedBoundaries } from '../../shared/calculated-karam';
 import { fail, query, villageId } from '../lib/http';
 
@@ -13,11 +14,16 @@ export default async function handler(request: Request): Promise<Response> {
   if (request.method !== 'GET') return fail(405, 'Only GET is supported.');
   let id: string;
   let projection: 'geographic' | 'native';
+  let includeLabels: boolean;
   try {
-    const params = query(request, ['village', 'projection'], ['village']);
+    const params = query(request, ['village', 'projection', 'measurements'], ['village']);
     id = villageId(params.get('village'));
     const requested = params.get('projection') ?? 'geographic';
     if (requested !== 'geographic' && requested !== 'native') throw new Error('Unsupported map projection');
+    includeLabels = params.has('measurements');
+    if (includeLabels && (params.get('measurements') !== 'calculated' || requested !== 'geographic')) {
+      throw new Error('Invalid measurement request');
+    }
     projection = requested;
   } catch {
     return fail(400, 'A valid village UUID and supported map projection are required.');
@@ -68,7 +74,34 @@ export default async function handler(request: Request): Promise<Response> {
         },
       };
     });
+    // Keep the stored geographic map usable if the optional native layer fails.
+    let calculatedLabels;
+    if (includeLabels) {
+      try {
+        const { data: native, error: nativeError } = await db.rpc('kisaan_emergency_map', {
+          p_village_id: id, p_projection: 'native',
+        });
+        if (!nativeError && native?.metadata?.projection === 'native' &&
+            native.metadata.villageId === id && native.metadata.featureCount === approvedFeatures.length &&
+            native.features?.length === approvedFeatures.length &&
+            native.features.every((feature: any, i: number) =>
+              feature.properties?.sourcePlotId === approvedFeatures[i].properties.sourcePlotId &&
+              feature.properties?.sourceCheckedAt === data.features[i].properties?.sourceCheckedAt)) {
+          calculatedLabels = {
+            type: 'FeatureCollection',
+            features: calculateSavedBoundaries(native).map(({ start, end, karam }) => ({
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: toLonLat([
+                (start[0] + end[0]) / 2, (start[1] + end[1]) / 2,
+              ], 'EPSG:32643') },
+              properties: { label: karam < 0.005 ? '< 0.01 KRM' : '≈ ' + Number(karam.toFixed(2)) + ' KRM' },
+            })),
+          };
+        }
+      } catch { /* The independently reconciled geographic copy is still available. */ }
+    }
     const result = {
+      ...(calculatedLabels && { calculatedLabels }),
       type: 'FeatureCollection',
       features: approvedFeatures,
       ...(projection === 'native' ? { calculatedBoundaries: calculateSavedBoundaries({
@@ -87,7 +120,11 @@ export default async function handler(request: Request): Promise<Response> {
         notice: 'Saved, potentially outdated cadastral map. Not a survey or legal land record. Original Karam annotations are not in this backup.',
       },
     };
-    const body = JSON.stringify(result);
+    let body = JSON.stringify(result);
+    if (body.length > 5_000_000 && result.calculatedLabels) {
+      delete result.calculatedLabels;
+      body = JSON.stringify(result);
+    }
     if (body.length > 5_000_000) return fail(503, 'Saved map is too large for this pilot.');
     return new Response(body, {
       headers: { 'Content-Type': 'application/geo+json; charset=utf-8', 'Cache-Control': 'no-store' },

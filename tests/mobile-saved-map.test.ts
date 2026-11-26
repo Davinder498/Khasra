@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
+import { searchSavedKhasra, findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
 
 const outer = [[75,31],[76,31],[76,32],[75,32],[75,31]];
 const hole = [[75.3,31.3],[75.7,31.3],[75.7,31.7],[75.3,31.7],[75.3,31.3]];
@@ -31,4 +31,11 @@ describe('saved Android cadastral map selection',()=>{
     expect(findSavedParcelAt(saved,NaN,31)).toBeNull();
     expect(findSavedParcelAt(saved,75,Infinity)).toBeNull();
   });
+});
+
+it('finds all exact saved khasra matches without merging duplicate or empty labels', () => {
+  const features = [...saved, { ...saved[0], properties: { ...saved[0].properties, sourcePlotId: 'third' } }];
+  expect(searchSavedKhasra(features, ' 4//12 ').map(match => match.plotId)).toEqual(['first', 'third']);
+  expect(searchSavedKhasra(features, '4//1')).toEqual([]);
+  expect(searchSavedKhasra(features, ' ')).toEqual([]);
 });
