@@ -52,7 +52,7 @@ async function sourceError(db:DB,c:Control,reason:string,global:boolean){
    next_attempt_at:new Date(Date.now()+Math.min(3600000,600000*Math.pow(2,attempts-1))).toISOString()
  });
  if(global)await updateControl(db,{enabled:false,phase:"review",last_error:reason});
- else if(quarantined)await updateControl(db,{enabled:false,phase:"review",last_error:reason});
+ else if(quarantined)await updateControl(db,{enabled:c.auto_advance,phase:"review",last_error:reason});
  else await updateControl(db,{last_error:reason});
  return json({status:global?"globally_paused":quarantined?"village_needs_review":"retry_later",error:reason,village_id:c.village_id,attempts},global?503:200);
 }
@@ -75,17 +75,23 @@ async function reconcile(db:DB,c:Control){
   status:ready?"complete":"review",completed_at:ready?now():null,
   last_error:ready?null:reason
  });
- await updateControl(db,{phase:ready?"complete":"review",enabled:ready?c.enabled:false,last_error:ready?null:reason});
+ await updateControl(db,{phase:ready?"complete":"review",enabled:ready?c.enabled:c.auto_advance,last_error:ready?null:reason});
  return json({status:ready?"village_core_complete":"village_core_review_required",village_id:c.village_id,
    geometry_ready:geometryReady,core_ready:ready,reconciliation:data,core});
 }
-async function work(db:DB,c:Control){
+async function work(db:DB,c:Control,leaseToken:string){
  const {data:village,error:vErr}=await db.from("villages").select("id,gis_code,district_code").eq("id",c.village_id).single();
  if(vErr||!village)throw vErr||new Error("Village missing");
  // District isolation: do not allow old statewide or Jalandhar imports to resume.
- const {data:active,error:districtError}=await db.from("district_core_import_plan")
-  .select("district_code").eq("district_code",village.district_code).eq("is_active",true).maybeSingle();
- if(districtError||!active)throw districtError||new Error("Village is outside the active district");
+ const {data:activeDistricts,error:districtError}=await db.from("district_core_import_plan")
+  .select("district_code").eq("is_active",true);
+ if(districtError)throw districtError;
+ if(activeDistricts?.length!==1||activeDistricts[0].district_code!==village.district_code)
+  throw new Error("District isolation violation: exactly one matching active district required");
+ const {count:runningCount,error:runningErr}=await db.from("parcel_village_queue")
+  .select("village_id",{count:"exact",head:true}).eq("status","running");
+ if(runningErr)throw runningErr;
+ if((runningCount??0)>1)throw new Error("Village isolation violation: more than one running village");
  // STRICT ELIGIBILITY: completed depth-5 GIS-code import from the separate village Cron.
  const {data:node,error:nErr}=await db.from("bhunaksha_import_nodes").select("gis_code")
   .eq("depth",5).eq("status","done").eq("gis_code",village.gis_code).limit(1);
@@ -113,12 +119,10 @@ async function work(db:DB,c:Control){
   }
  }
  if(c.phase!=="details")return json({status:"phase_not_ready",phase:c.phase});
- const done=await countStatus(db,c.village_id,"done");
- const failed=await countStatus(db,c.village_id,"failed");
- const waiting=await countStatus(db,c.village_id,"queued");
+ const [done,failed,waiting]=await Promise.all([countStatus(db,c.village_id,"done"),countStatus(db,c.village_id,"failed"),countStatus(db,c.village_id,"queued")]);
  if(failed>0){
   await updateQueue(db,c.village_id,{status:"review",last_error:"Unresolved source feature failures"});
-  await updateControl(db,{enabled:false,phase:"review",last_error:"Unresolved source feature failures"});
+  await updateControl(db,{enabled:c.auto_advance,phase:"review",last_error:"Unresolved source feature failures"});
   return json({status:"village_needs_review",failed,village_id:c.village_id});
  }
  if(waiting===0)return reconcile(db,c);
@@ -151,16 +155,14 @@ async function work(db:DB,c:Control){
      map_area_raw:data.map_area==null?null:String(data.map_area),
      formatted_area_raw:(data.formatedArea??data.area_formatted)==null?null:String(data.formatedArea??data.area_formatted),
      source_data:data,source_checked_at:now(),record_status:"unverified"};
-    stage="parcel_upsert";
-    const {error:upErr}=await db.from("parcels").upsert(row,{onConflict:"village_id,source_plot_id"});
-    if(upErr)throw upErr;
-    stage="inventory_checkpoint";
-    const {error:ckErr}=await db.from("parcel_import_inventory").update({
-     status:"done",attempts:item.attempts+1,source_checked_at:now(),last_error:null
-    }).eq("village_id",c.village_id).eq("source_plot_id",item.source_plot_id);
-    if(ckErr)throw ckErr;
+    stage="parcel_atomic_checkpoint";
+    const {error:saveErr}=await db.rpc("kisaan_parcel_save_and_checkpoint",{p_row:row,p_attempts:item.attempts,p_token:leaseToken});
+    if(saveErr)throw saveErr;
     saved++;
    }catch(e){
+    // A stale lease, stale checkpoint or unavailable RPC is not a source parcel failure.
+    // Stop the run instead of advancing attempts or quarantining the village.
+    if(stage==="parcel_atomic_checkpoint"&&["55000","PGRST202","42883"].includes(String((e as {code?:string})?.code)))throw e;
     const message=(stage+": "+describe(e)).slice(0,700);
     const blocked=/Source HTTP (401|403)/.test(message)||/code=(42501|42P01)/.test(message);
     const throttled=/Source HTTP (429|500|502|503|504)/.test(message);
@@ -186,7 +188,7 @@ async function work(db:DB,c:Control){
   }
   if(reviewError){
    await updateQueue(db,c.village_id,{status:"review",last_error:reviewError});
-   await updateControl(db,{enabled:false,phase:"review",last_error:reviewError});
+   await updateControl(db,{enabled:c.auto_advance,phase:"review",last_error:reviewError});
    return json({status:"village_needs_review",village_id:c.village_id,error:reviewError,saved_this_run:saved});
   }
   if(throttleError){
@@ -238,10 +240,10 @@ Deno.serve(async(req:Request)=>{
    if(readError||!current)throw readError||new Error("Missing new village control");
    c=current as Control;
   }
-  return await work(db,c);
+  return await work(db,c,leaseToken);
  }catch(e){
   const msg="worker: "+describe(e);
-  await updateControl(db,{enabled:false,last_error:msg});
+  await db.from("parcel_import_control").update({enabled:false,last_error:msg,last_run_at:now()}).eq("id",true).eq("lease_token",leaseToken);
   return json({status:"worker_stopped",error:msg},503);
  }finally{
   await db.rpc("kisaan_parcel_release_run",{p_token:leaseToken});
