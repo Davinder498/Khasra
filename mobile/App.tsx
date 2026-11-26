@@ -9,6 +9,7 @@ import { Camera, ImageSource, Layer, Map, RasterSource, type CameraRef, type Lng
 import type { Bounds, VillageMap, KaramAvailability } from '../shared/villages';
 import { apiBase, readApi } from './api';
 import { formatEstimatedMapArea, parcelHighlightPath, readSavedMapAt, type LiveParcel, type KhasraMatch, type KhasraMatches, type SavedVillageMap } from '../shared/client-api';
+import { VillageOwnerSearch } from './VillageOwnerSearch';
 import { VillagePicker } from './VillagePicker';
 import { OpenLayersPilot, type PilotFitRequest } from './OpenLayersPilot';
 import { fieldKey, fieldLocation, fieldNameLimit, fieldTitle, loadFields, makeSavedField, readSavedFieldAt, updateFields, type FieldVillage, type SavedField } from '../shared/my-fields';
@@ -18,7 +19,7 @@ import { cadastralRasterPaint } from '../shared/raster-paint';
 import { searchSavedKhasra, findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
 import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, imageWindowCoversBounds, needsDetailImage, detailImageAllowed, imageWindowKey, type LiveImageWindow } from '../shared/map-image';
 
-type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner' | 'fields';
+type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner' | 'owner-villages' | 'fields';
 type ParcelTab = 'details' | 'owners' | 'more';
 const GREEN = '#075A37';
 const EMERALD = '#176844';
@@ -67,6 +68,8 @@ export default function App() {
   const karamController=useRef<AbortController|null>(null);
   const [screen,setScreen]=useState<Screen>('home');
   const [selected,setSelected]=useState<FieldVillage|null>(null);
+  const [ownerVillage,setOwnerVillage]=useState<FieldVillage|null>(null);
+  const villageForOwner=ownerVillage??selected;
   const [metadata,setMetadata]=useState<VillageMap|null>(null);
   const [attempt,setAttempt]=useState(0);
   const [mapStatus,setMapStatus]=useState<'idle'|'loading'|'ready'|'unavailable'|'error'>('idle');
@@ -157,7 +160,7 @@ export default function App() {
     pendingOpenFieldFit.current=restored?.bounds??null;
     setDetailWindow(null);setDetailCovered(false);setDetailRendered(false);setPilotFit(null);
     setLazyKaramPath(null);
-    setSelected(village);setMetadata(null);setParcel(restored??null);setMatches([]);setKhasra('');
+    setSelected(village);setOwnerVillage(null);setMetadata(null);setParcel(restored??null);setMatches([]);setKhasra('');
     setParcelTab('details');setOwnerName('');setNamingField(false);
     setLookupError('');setLookupStatus(restored?'ready':'idle');
     setSavedMap(null);setSavedSelection(null);setMapMode('live');setRendered(false);
@@ -374,7 +377,8 @@ export default function App() {
     setScreen(next);
   }
   function back(){
-    if(screen==='parcel'||(screen==='villages'&&selected))goToMap();
+    if(screen==='owner-villages')navigate('owner');
+    else if(screen==='parcel'||(screen==='villages'&&selected))goToMap();
     else navigate('home');
   }
   function goToMap(){
@@ -391,12 +395,12 @@ export default function App() {
     return()=>listener.remove();
   },[screen,selected]);
 
-  const ownerParcel=parcel?.villageId===selected?.id?parcel:null;
+  const ownerParcel=parcel?.villageId===villageForOwner?.id?parcel:null;
   const ownerMatches=screen==='parcel'&&parcelTab==='owners'&&parcel
     ?matchingOwners(parcel.owners,ownerName):[];
-  const heading=screen==='home'?'Kisaan':screen==='villages'?'Select location':
+  const heading=screen==='home'?'Kisaan':screen==='villages'?'Select location':screen==='owner-villages'?'Choose village':
     screen==='map'?selected?.name??'Village map':
-    screen==='fields'?'My Fields · ਮੇਰੇ ਖੇਤ':screen==='search'?'Search by khasra':screen==='parcel'?`Khasra ${parcel?.khasra??''}`:'Parcel ownership';
+    screen==='fields'?'My Fields · ਮੇਰੇ ਖੇਤ':screen==='search'?'Search by khasra':screen==='parcel'?`Khasra ${parcel?.khasra??''}`:'Search by owner';
   const mapAreaEstimate=formatEstimatedMapArea(parcel?.estimatedMapAreaSqFt);
   const mapSub=selected?`${selected.tehsil.name} · ${selected.district.name}`:'Punjab land information';
 
@@ -424,7 +428,7 @@ export default function App() {
         <Action icon="🗺️" title="View village map" sub="Select a district, tehsil and village" onPress={()=>navigate('villages')}/>
         <Action icon="⌕" title="Search by khasra number" sub="Find a specific parcel of land" onPress={()=>selected?navigate('search'):navigate('villages')}/>
         <Action icon="▱" title="My Fields · ਮੇਰੇ ਖੇਤ" sub="Open your saved fields" onPress={()=>navigate('fields')}/>
-        <Action icon="♙" title="Find an owner on a parcel" sub="Search a parcel’s BhuNaksha ownership entries" onPress={()=>navigate('owner')}/>
+        <Action icon="♙" title="Search by owner" sub="Find matching parcels in a village" onPress={()=>navigate('owner')}/>
         <Action icon="◷" title="My recent searches" sub={recent.length?recent.slice(0,2).join(' · '):'Your recent khasra selections this session'} onPress={()=>selected?navigate('search'):navigate('villages')}/>
       </View>
       <Text style={styles.homeNote}>Live source: Punjab BhuNaksha. Information is provisional; check official revenue records for legal purposes.</Text>
@@ -457,7 +461,12 @@ export default function App() {
       </View>)}
     </ScrollView>}
 
-    {screen==='villages'&&<VillagePicker onClose={back} onSelect={openVillage}/>}
+    {(screen==='villages'||screen==='owner-villages')&&<VillagePicker onClose={back}
+      onSelect={village=>{
+        if(screen==='owner-villages'){
+          setOwnerVillage(village);navigate('owner');
+        }else openVillage(village);
+      }}/>}
 
     {screen==='map'&&<View style={styles.mapPage}>
       <View style={styles.mapTabs}>
@@ -899,24 +908,18 @@ export default function App() {
       <Text style={styles.detailSource}>Live Punjab BhuNaksha · Retrieved {dateOnly(parcel.checkedAt)}. Confirm current ownership with the Punjab Revenue Department.</Text>
     </ScrollView>}
 
-    {screen==='owner'&&<ScrollView contentContainerStyle={styles.searchPage}>
-      <View style={styles.ownerSearch}>
-        <Text style={styles.sectionTitle}>{ownerParcel?'Search the selected parcel':'Choose a parcel'}</Text>
-        <Text style={styles.muted}>Open a parcel’s Ownership tab to search the names recorded by Punjab BhuNaksha.</Text>
-        {ownerParcel&&<Pressable accessibilityRole="button" style={styles.mainButton} onPress={()=>{
-          setParcelTab('owners');setOwnerName('');navigate('parcel');
-        }}><Text style={styles.mainButtonText}>Open ownership for Khasra {ownerParcel.khasra}</Text></Pressable>}
-        <Pressable accessibilityRole="button" style={styles.secondaryButton}
-          onPress={()=>navigate(selected?'search':'villages')}>
-          <Text style={styles.secondaryText}>Find a parcel by khasra</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={goToMap}>
-          <Text style={styles.secondaryText}>Choose a parcel on the map</Text>
-        </Pressable>
-      </View>
+    {screen==='owner'&&<ScrollView contentContainerStyle={styles.searchPage} keyboardShouldPersistTaps="handled">
+      {villageForOwner?<VillageOwnerSearch key={villageForOwner.id} village={villageForOwner}
+        changeVillage={()=>navigate('owner-villages')} onParcel={found=>openVillage(villageForOwner,found)}/>
+        :<Pressable accessibilityRole="button" style={styles.mainButton} onPress={()=>navigate('owner-villages')}>
+          <Text style={styles.mainButtonText}>Choose a village</Text>
+        </Pressable>}
+      {ownerParcel&&<Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={()=>{
+        setParcelTab('owners');setOwnerName('');navigate('parcel');
+      }}><Text style={styles.secondaryText}>Open ownership for Khasra {ownerParcel.khasra}</Text></Pressable>}
     </ScrollView>}
 
-    {screen!=='villages'&&<View style={styles.navBar}>
+    {screen!=='villages'&&screen!=='owner-villages'&&<View style={styles.navBar}>
       {([{id:'home',label:'Home',icon:'⌂'},{id:'map',label:'Map',icon:'▱'},
         {id:'search',label:'Khasra',icon:'⌕'},{id:'owner',label:'Owner',icon:'♙'}] as const)
         .map(tab=><Pressable accessibilityRole="button" key={tab.id}
@@ -1007,5 +1010,4 @@ const styles=StyleSheet.create({
   ownerName:{fontSize:17,color:'#163D2B',fontWeight:'700',lineHeight:25,marginBottom:5},
   detailSource:{fontSize:11.5,color:'#637668',lineHeight:18,padding:5},
   clearOwnerQuery:{minHeight:44,alignSelf:'flex-start',justifyContent:'center'},
-  ownerSearch:{gap:12,backgroundColor:'white',padding:22,borderWidth:1,borderColor:'#E0E9E0',borderRadius:12},
 });
