@@ -1,0 +1,8 @@
+# Parcel importer throughput
+The existing production worker used separate parcel upsert and inventory checkpoint database requests. The atomic RPC combines them in a single transaction, checks the existing run lease and exact inventory identity, preserves all source fields and triggers, and allows only service_role to execute. Three status counts are now read concurrently. Existing live district/village safeguards are retained, including local quarantine and review handling. No changes to source concurrency (two), per-run cap (15), scheduling, pacing or cooldown are authorized in this change.
+
+Baseline on 2026-11-25 at approximately 21:52 Alberta time: 1,008 save records across 83 productive minutes; 47 minutes reached 15 saves. Recent stored dispatch responses included 120 retry_delay, 15 waiting_retry, and zero source_backoff. Empty inventory waits are the larger bottleneck. The official source's permitted automated request rate is unverified; do not raise it based on lack of recorded 429 errors.
+
+The database function was tested on the dedicated Khasra project inside a rolled-back transaction: wrong lease rejected, invalid geometry did not advance the inventory, and valid save retained the same parcel ID, geometry and source response while advancing the checkpoint. Access checks confirmed service_role execution and no anon/authenticated execution. No test data persisted.
+
+Use the read-only throughput audit to evaluate post-release saves against the baseline, with attention to changes in source availability, village size, retries and source errors. Do not claim sustained improvement until measured. The change does not authorize temporary deferral of villages, alteration of retry policy, or automatic district switching.
