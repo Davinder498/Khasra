@@ -1,6 +1,8 @@
+import { homeCards } from '../shared/home-cards';
+import { parcelFill, parcelInk } from '../shared/map-palette';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, BackHandler, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar,
+  ActivityIndicator, Image, BackHandler, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar,
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -19,7 +21,15 @@ import { cadastralRasterPaint } from '../shared/raster-paint';
 import { searchSavedKhasra, findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
 import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, imageWindowCoversBounds, needsDetailImage, detailImageAllowed, imageWindowKey, type LiveImageWindow } from '../shared/map-image';
 
-type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner' | 'owner-villages' | 'fields';
+const wordmark = require('../shared/art/khasra.png');
+const homeIcons = {
+  map: require('../shared/art/map.png'),
+  search: require('../shared/art/search.png'),
+  owner: require('../shared/art/owner.png'),
+  fields: require('../shared/art/fields.png'),
+};
+
+type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner' | 'owner-villages' | 'search-villages' | 'fields';
 type ParcelTab = 'details' | 'owners' | 'more';
 const GREEN = '#075A37';
 const EMERALD = '#176844';
@@ -132,14 +142,14 @@ export default function App() {
     layers:[
       {id:'canvas',type:'background' as const,paint:{'background-color':'#f9f5e8'}},
       ...(showingSaved?[
-        {id:'saved-fill',type:'fill' as const,source:'savedParcels',paint:{'fill-color':'#bdd6a7','fill-opacity':.4}},
-        {id:'saved-outline',type:'line' as const,source:'savedParcels',paint:{'line-color':'#387047','line-width':1.4}},
+        {id:'saved-fill',type:'fill' as const,source:'savedParcels',paint:{'fill-color':parcelFill}},
+        {id:'saved-outline',type:'line' as const,source:'savedParcels',paint:{'line-color':parcelInk,'line-width':1.4}},
         {id:'saved-khasra',type:'symbol' as const,source:'savedParcels',
-          layout:{'text-field':'{khasra}','text-size':11},paint:{'text-color':'#245336'}},
+          layout:{'text-field':'{khasra}','text-size':11},paint:{'text-color':parcelInk}},
         ...(showCalculated ? [{
           id:'calculated-karam',type:'symbol' as const,source:'calculatedKaram',
           layout:{'text-field':'{label}','text-size':12,'text-anchor':'bottom' as const},
-          paint:{'text-color':'#245336','text-halo-color':'#ffffff','text-halo-width':1},
+          paint:{'text-color':parcelInk,'text-halo-color':'#ffffff','text-halo-width':1},
         }] : []),
       ]:[]),
     ],
@@ -398,17 +408,18 @@ export default function App() {
   const ownerParcel=parcel?.villageId===villageForOwner?.id?parcel:null;
   const ownerMatches=screen==='parcel'&&parcelTab==='owners'&&parcel
     ?matchingOwners(parcel.owners,ownerName):[];
-  const heading=screen==='home'?'Kisaan':screen==='villages'?'Select location':screen==='owner-villages'?'Choose village':
+  const heading=screen==='home'?'Khasra':screen==='villages'?'Select location':screen==='search-villages'?'Choose village':screen==='owner-villages'?'Choose village':
     screen==='map'?selected?.name??'Village map':
     screen==='fields'?'My Fields · ਮੇਰੇ ਖੇਤ':screen==='search'?'Search by khasra':screen==='parcel'?`Khasra ${parcel?.khasra??''}`:'Search by owner';
   const mapAreaEstimate=formatEstimatedMapArea(parcel?.estimatedMapAreaSqFt);
   const mapSub=selected?`${selected.tehsil.name} · ${selected.district.name}`:'Punjab land information';
 
   return <SafeAreaView style={styles.screen}>
-    <StatusBar style={screen==='home'?'light':'dark'}/>
+    <StatusBar style="dark"/>
     {screen!=='home'&&<View style={styles.pageHeader}>
       <Pressable accessibilityRole="button" accessibilityLabel="Go back" style={styles.back} onPress={back}>
         <Text style={styles.backSymbol}>‹</Text></Pressable>
+       {screen==='map'&&<Image source={wordmark} accessibilityLabel="Khasra" accessible resizeMode="contain" style={styles.mapLogo}/>}
       <View style={{flex:1}}><Text style={styles.pageTitle} numberOfLines={1}>{heading}</Text>
         {(screen==='map'||screen==='parcel')&&<Text style={styles.pageSub} numberOfLines={1}>{mapSub}</Text>}
       </View>
@@ -417,19 +428,25 @@ export default function App() {
     </View>}
 
     {screen==='home'&&<ScrollView contentContainerStyle={styles.homeContent}>
+      <View style={styles.brandHeader}>
+        <Image source={wordmark} accessibilityLabel="Khasra" accessible resizeMode="contain" style={styles.brandLogo}/>
+      </View>
       <View style={styles.hero}>
-        <Text style={styles.heroLeaf}>🌱  Kisaan</Text>
-        <Text style={styles.heroSmall}>Punjab Land Information</Text>
-        <Text style={styles.heroHeadline}>Your land records, made easier to find.</Text>
-        <Text style={styles.heroDescription}>Explore Punjab cadastral maps, khasra numbers, ownership and original Karam labels.</Text>
-        <View style={styles.heroLandscape}><Text style={styles.heroLandscapeText}>Punjab · ਪੰਜਾਬ</Text></View>
+        <Image source={require('../shared/art/parcel-pattern.png')} accessible={false} style={styles.heroPattern} resizeMode="cover"/>
+        <Text accessibilityRole="header" style={styles.heroHeadline}>Punjab land records</Text>
       </View>
       <View style={styles.homeActions}>
-        <Action icon="🗺️" title="View village map" sub="Select a district, tehsil and village" onPress={()=>navigate('villages')}/>
-        <Action icon="⌕" title="Search by khasra number" sub="Find a specific parcel of land" onPress={()=>selected?navigate('search'):navigate('villages')}/>
-        <Action icon="▱" title="My Fields · ਮੇਰੇ ਖੇਤ" sub="Open your saved fields" onPress={()=>navigate('fields')}/>
-        <Action icon="♙" title="Search by owner" sub="Find matching parcels in a village" onPress={()=>navigate('owner')}/>
-        <Action icon="◷" title="My recent searches" sub={recent.length?recent.slice(0,2).join(' · '):'Your recent khasra selections this session'} onPress={()=>selected?navigate('search'):navigate('villages')}/>
+        {homeCards.map(card=><Pressable key={card.id} accessibilityRole="button" accessibilityLabel={card.title}
+          style={({pressed})=>[styles.homeCard,pressed && styles.homeCardPressed]}
+          onPress={()=>{
+            if(card.id==='map')navigate('villages');
+            else if(card.id==='search')navigate(selected?'search':'search-villages');
+            else navigate(card.id);
+          }}>
+          <Image source={homeIcons[card.id]} accessible={false} style={styles.homeCardIcon}/>
+          <Text style={styles.homeCardTitle}>{card.title}</Text>
+          <Text importantForAccessibility="no" style={styles.chevron}>›</Text>
+        </Pressable>)}
       </View>
       <Text style={styles.homeNote}>Live source: Punjab BhuNaksha. Information is provisional; check official revenue records for legal purposes.</Text>
     </ScrollView>}
@@ -461,11 +478,14 @@ export default function App() {
       </View>)}
     </ScrollView>}
 
-    {(screen==='villages'||screen==='owner-villages')&&<VillagePicker onClose={back}
+    {(screen==='villages'||screen==='search-villages'||screen==='owner-villages')&&<VillagePicker onClose={back}
       onSelect={village=>{
         if(screen==='owner-villages'){
           setOwnerVillage(village);navigate('owner');
-        }else openVillage(village);
+        }else {
+          openVillage(village);
+          if(screen==='search-villages')navigate('search');
+        }
       }}/>}
 
     {screen==='map'&&<View style={styles.mapPage}>
@@ -781,7 +801,7 @@ export default function App() {
 
     {screen==='search'&&<ScrollView contentContainerStyle={styles.searchPage} keyboardShouldPersistTaps="handled">
       <Text style={styles.sectionLabel}>SELECTED VILLAGE</Text>
-      <Pressable style={styles.selectionBox} onPress={()=>navigate('villages')}>
+      <Pressable style={styles.selectionBox} onPress={()=>navigate('search-villages')}>
         <Text style={styles.selectionBoxText}>{selected?`${selected.name} · ${selected.district.name}`:'Choose district and village'}</Text>
         <Text style={styles.chevron}>⌄</Text>
       </Pressable>
@@ -919,12 +939,12 @@ export default function App() {
       }}><Text style={styles.secondaryText}>Open ownership for Khasra {ownerParcel.khasra}</Text></Pressable>}
     </ScrollView>}
 
-    {screen!=='villages'&&screen!=='owner-villages'&&<View style={styles.navBar}>
+    {screen!=='home'&&screen!=='villages'&&screen!=='search-villages'&&screen!=='owner-villages'&&<View style={styles.navBar}>
       {([{id:'home',label:'Home',icon:'⌂'},{id:'map',label:'Map',icon:'▱'},
         {id:'search',label:'Khasra',icon:'⌕'},{id:'owner',label:'Owner',icon:'♙'}] as const)
         .map(tab=><Pressable accessibilityRole="button" key={tab.id}
           accessibilityState={{selected:screen===tab.id}} style={styles.navItem}
-          onPress={()=>tab.id==='map'?goToMap():tab.id==='search'&&!selected?navigate('villages'):navigate(tab.id)}>
+          onPress={()=>tab.id==='map'?goToMap():tab.id==='search'&&!selected?navigate('search-villages'):navigate(tab.id)}>
           <Text style={[styles.navIcon,screen===tab.id&&styles.navActive]}>{tab.icon}</Text>
           <Text style={[styles.navLabel,screen===tab.id&&styles.navActive]}>{tab.label}</Text></Pressable>)}
     </View>}
@@ -941,13 +961,17 @@ const styles=StyleSheet.create({
   pageTitle:{fontSize:19,fontWeight:'700',color:'#122E20'},pageSub:{fontSize:12,color:'#67766C',marginTop:2},
   villageChange:{backgroundColor:LEAF,paddingHorizontal:12,paddingVertical:10,borderRadius:8},
   villageChangeText:{fontSize:12,fontWeight:'700',color:GREEN},
-  homeContent:{paddingBottom:18},hero:{backgroundColor:'#07553A',padding:23,paddingTop:28,minHeight:270},
-  heroLeaf:{color:'white',fontSize:29,fontWeight:'800'},heroSmall:{color:'#E8F6E6',fontSize:12,marginTop:1},
-  heroHeadline:{color:'white',fontSize:19,fontWeight:'700',marginTop:22,maxWidth:310,lineHeight:26},
-  heroDescription:{color:'#E0EDDE',fontSize:13,lineHeight:19,marginTop:7,maxWidth:310},
-  heroLandscape:{marginTop:20,marginHorizontal:-23,paddingHorizontal:23,paddingVertical:14,backgroundColor:'#397447'},
-  heroLandscapeText:{color:'#E6EDC5',fontWeight:'600',fontSize:12},
-  homeActions:{gap:10,padding:14,marginTop:-2},
+  homeContent:{flexGrow:1,backgroundColor:'#fff',paddingBottom:20},
+  brandHeader:{backgroundColor:'#fff',paddingHorizontal:18,paddingVertical:14},
+  brandLogo:{width:128,height:35}, mapLogo:{width:64,height:20},
+  hero:{backgroundColor:'#103e29',padding:22,minHeight:142,justifyContent:'center',overflow:'hidden'},
+  heroPattern:{position:'absolute',right:0,top:0,height:'100%',width:'45%'},
+  heroHeadline:{fontSize:34,fontWeight:'800',color:'white',maxWidth:'70%'},
+  homeActions:{gap:10,paddingHorizontal:16,paddingVertical:18},
+  homeCard:{flexDirection:'row',alignItems:'center',gap:16,minHeight:68,paddingHorizontal:16,paddingVertical:12,
+    borderRadius:12,borderWidth:1,borderColor:'#a8bcaf',backgroundColor:'white'},
+  homeCardPressed:{backgroundColor:'#f4f8f5',borderColor:'#103e29'},
+  homeCardIcon:{width:27,height:27},homeCardTitle:{flex:1,fontSize:17,fontWeight:'700',color:'#13281b'},
   actionCard:{backgroundColor:'white',borderRadius:12,borderWidth:1,borderColor:'#DDE5DD',paddingHorizontal:13,paddingVertical:15,flexDirection:'row',alignItems:'center',gap:12},
   actionIcon:{width:39,height:39,borderRadius:8,alignItems:'center',justifyContent:'center',backgroundColor:'#E8F1E6'},
   actionEmoji:{fontSize:22,color:GREEN},actionTitle:{fontSize:14,fontWeight:'700',color:'#173B29'},

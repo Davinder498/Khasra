@@ -1,3 +1,9 @@
+import { homeCards } from '../../shared/home-cards';
+import khasraArt from '../../shared/art/khasra.png';
+import mapArt from '../../shared/art/map.png';
+import searchArt from '../../shared/art/search.png';
+import ownerArt from '../../shared/art/owner.png';
+import fieldsArt from '../../shared/art/fields.png';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   readSavedMapAt, type KhasraMatch, type KhasraMatches, type LiveParcel, type SavedVillageMap,
@@ -12,7 +18,9 @@ import { MyFields, fieldStorage } from './MyFields';
 import { VillageOwnerSearch } from './VillageOwnerSearch';
 import { VillagePicker } from './VillagePicker';
 
-type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner' | 'owner-villages' | 'fields';
+const cardIcons = { map: mapArt, search: searchArt, owner: ownerArt, fields: fieldsArt };
+
+type Screen = 'home' | 'villages' | 'map' | 'search' | 'parcel' | 'owner' | 'owner-villages' | 'search-villages' | 'fields';
 type MapLoad =
   | { phase: 'loading' | 'unavailable' }
   | { phase: 'error'; message: string }
@@ -162,7 +170,7 @@ export function App() {
   }
 
   function showSearch() {
-    navigate(selected ? 'search' : 'villages');
+    navigate(selected ? 'search' : 'search-villages');
   }
 
   function selectParcel(found: LiveParcel, details: boolean) {
@@ -279,13 +287,14 @@ export function App() {
   const ownerParcel = parcel?.villageId === villageForOwner?.id ? parcel : null;
   const villageContext = selected ? `${selected.tehsil.name} · ${selected.district.name}` : '';
   const title = {
-    home: 'Kisaan', villages: 'Select location', map: selected?.name ?? 'Village map',
+    home: 'Khasra', villages: 'Select location', 'search-villages': 'Choose village', map: selected?.name ?? 'Village map',
     search: 'Search by khasra', parcel: `Khasra ${parcel?.khasra ?? ''}`, owner: 'Search by owner', 'owner-villages': 'Choose village', fields: 'My Fields · ਮੇਰੇ ਖੇਤ',
   }[screen];
 
   return <div className="app">
     {screen !== 'home' && <header className="page-header">
       <button type="button" className="back" aria-label="Go back" onClick={back}>‹</button>
+      {screen === 'map' && <img className="map-brand" src={khasraArt} alt="Khasra" />}
       <div className="page-heading"><h1>{title}</h1>
         {(screen === 'map' || screen === 'parcel') && <p>{villageContext}</p>}
       </div>
@@ -294,22 +303,19 @@ export function App() {
     </header>}
 
     {screen === 'home' && <main className="scroll-page home">
-      <section className="hero">
-        <div className="content-width hero-inner">
-          <h1>🌱 Kisaan</h1>
-          <p className="hero-small">Punjab Land Information</p>
-          <h2>Your land records, made easier to find.</h2>
-          <p className="hero-description">Explore Punjab cadastral maps, khasra numbers, ownership and original Karam labels.</p>
-        </div>
-        <div className="hero-landscape"><p className="content-width">Punjab · ਪੰਜਾਬ</p></div>
-      </section>
-      <div className="content-width home-actions">
-        <Action icon="🗺️" title="View village map" sub="Select a district, tehsil and village" onClick={() => navigate('villages')} />
-        <Action icon="⌕" title="Search by khasra number" sub="Find a specific parcel of land" onClick={showSearch} />
-        <Action icon="▱" title="My Fields · ਮੇਰੇ ਖੇਤ" sub="Open your saved fields" onClick={() => navigate('fields')} />
-        <Action icon="♙" title="Search by owner" sub="Find matching parcels in a village" onClick={() => navigate('owner')} />
-        <Action icon="◷" title="My recent searches"
-          sub={recent.length ? recent.slice(0, 2).join(' · ') : 'Your recent khasra selections this session'} onClick={showSearch} />
+      <header className="brand-header"><img src={khasraArt} alt="Khasra" /></header>
+      <section className="home-hero"><h1>Punjab land records</h1></section>
+      <div className="home-actions">
+        {homeCards.map(card => <button className="home-card" key={card.id} type="button"
+          onClick={() => {
+            if (card.id === 'map') navigate('villages');
+            else if (card.id === 'search') showSearch();
+            else navigate(card.id);
+          }}>
+          <img src={cardIcons[card.id]} alt="" />
+          <span><strong>{card.title}</strong><small>{card.detail}</small></span>
+          <span aria-hidden="true" className="chevron">›</span>
+        </button>)}
         <p className="small-notice home-note">Live source: Punjab BhuNaksha. Information is provisional. Check official revenue records for legal purposes.</p>
       </div>
     </main>}
@@ -318,12 +324,15 @@ export function App() {
       error={lookup.status === 'error' ? lookup.message : myFields.error}
       opening={lookup.status === 'loading'} open={openField} remove={removeField} find={() => navigate('villages')} />}
 
-    {(screen === 'villages' || screen === 'owner-villages') &&
+    {(screen === 'villages' || screen === 'search-villages' || screen === 'owner-villages') &&
       <VillagePicker onClose={back} onSelect={village => {
         if (screen === 'owner-villages') {
           setOwnerVillage(village);
           navigate('owner');
-        } else selectVillage(village);
+        } else {
+          selectVillage(village);
+          if (screen === 'search-villages') navigate('search');
+        }
       }} />}
 
     {selected && <main className="map-page" hidden={screen !== 'map'}>
@@ -392,7 +401,7 @@ export function App() {
     {screen === 'search' && <main className="scroll-page">
       <div className="content-width search-content">
         <p className="section-label">Selected village</p>
-        <button type="button" className="selection-box" onClick={() => navigate('villages')}>
+        <button type="button" className="selection-box" onClick={() => navigate('search-villages')}>
           {selected ? `${selected.name} · ${selected.district.name}` : 'Choose district and village'} <span aria-hidden="true">⌄</span>
         </button>
         <form onSubmit={searchKhasra}>
@@ -435,7 +444,7 @@ export function App() {
       </div>
     </main>}
 
-    {screen !== 'villages' && screen !== 'owner-villages' && <nav className="nav-bar" aria-label="Main navigation">
+    {screen !== 'home' && screen !== 'villages' && screen !== 'search-villages' && screen !== 'owner-villages' && <nav className="nav-bar" aria-label="Main navigation">
       {([
         { id: 'home', label: 'Home', icon: '⌂' }, { id: 'map', label: 'Map', icon: '▱' },
         { id: 'search', label: 'Khasra', icon: '⌕' }, { id: 'owner', label: 'Owner', icon: '♙' },

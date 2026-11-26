@@ -270,7 +270,7 @@ try{
  await click('Save · ਸੰਭਾਲੋ');
  await waitFor(()=>hasText('Saved to My Fields'),'unnamed saved field with identical khasra');
  await call('Page.reload');
- await click('My Fields · ਮੇਰੇ ਖੇਤ');
+ await click('My fields');
  await waitFor(()=>hasText('ਘਰ ਵਾਲਾ ਖੇਤ'),'named field survives reload');
  assert.equal(await evaluate('document.querySelectorAll(".saved-field").length'),2);
  failParcelDetail=true;

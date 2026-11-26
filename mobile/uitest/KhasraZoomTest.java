@@ -50,7 +50,7 @@ public class KhasraZoomTest {
                 required(By.text("Wait").pkg("android"), 1500,
                     "Pixel Launcher dialog could not be dismissed").click();
             }
-            UiObject2 action = device.wait(Until.findObject(By.text("View village map")), 1000);
+            UiObject2 action = device.wait(Until.findObject(By.desc("View village map")), 1000);
             if (action != null) return action;
         }
         throw new AssertionError("Khasra home did not open");

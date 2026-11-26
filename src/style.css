@@ -51,15 +51,32 @@ button:focus-visible, input:focus-visible, .map-canvas:focus-visible { outline: 
 .page-heading h1, .page-heading p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .village-change { background: #dcecdd; padding: 10px 12px; min-height: 40px; border-radius: 8px; font-size: 12px; font-weight: 700; color: var(--green); }
 
-.hero { min-height: 270px; background: #07553a; color: white; }
-.hero-inner { padding: 28px 23px 0; }
-.hero h1 { font-size: 29px; font-weight: 800; }
-.hero-small { font-size: 12px; color: #e8f6e6; }
-.hero h2 { font-size: 19px; max-width: 310px; line-height: 26px; margin-top: 22px; }
-.hero-description { color: #e0edde; font-size: 13px; line-height: 19px; margin-top: 7px; max-width: 310px; }
-.hero-landscape { margin-top: 20px; background: #397447; color: #eef5d3; font-size: 12px; font-weight: 600; }
-.hero-landscape p { padding: 14px 23px; }
-.home-actions { display: grid; gap: 10px; padding: 12px 14px 18px; }
+.home { background: #fff; }
+.brand-header, .home-hero, .home-actions { padding-inline: max(5vw, calc((100% - 1040px) / 2)); }
+.brand-header { padding-block: 16px; }
+.brand-header img { display: block; width: 132px; height: auto; }
+.map-brand { width: clamp(64px, 10vw, 100px); height: auto; }
+.home-hero {
+  background: #103e29 url('../shared/art/parcel-pattern.png') right center / auto 115% no-repeat;
+  color: white; padding-block: clamp(30px, 5vw, 66px);
+}
+.home-hero h1 { font-size: clamp(32px, 5vw, 64px); line-height: 1.08; max-width: 12ch; }
+.home-actions { display: grid; gap: 14px; padding-block: 22px; }
+.home-card {
+  background: white; border: 1px solid #a8bcaf; border-radius: 12px; text-align: left;
+  display: flex; align-items: center; gap: 16px; min-height: 68px; padding: 14px 18px;
+}
+.home-card:hover, .home-card:active { border-color: #103e29; background: #f4f8f5; }
+.home-card img { width: 27px; height: 27px; }
+.home-card strong { color: #13281b; font-size: 17px; }
+.home-card small { display: none; }
+.home-card .chevron { margin-left: auto; }
+.home-note { grid-column: 1 / -1; }
+@media (min-width: 700px) {
+  .home-actions { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+  .home-card { min-height: 98px; padding: 20px 24px; }
+  .home-card small { display: block; margin-top: 4px; color: var(--muted); font-size: 15px; }
+}
 .action-card {
   width: 100%;
   display: flex;
