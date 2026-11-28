@@ -1,3 +1,4 @@
+import { parcelFill, parcelInk } from '../../shared/map-palette';
 import Map from 'ol/Map.js';
 import View from 'ol/View.js';
 import GeoJSON from 'ol/format/GeoJSON.js';
@@ -73,9 +74,9 @@ export function createCadastralMap(options: MapOptions) {
       features: saved ? new GeoJSON().readFeatures(saved, { dataProjection: geographic, featureProjection: display }) : [],
     }),
     style: feature => new Style({
-      fill: new Fill({ color: '#bdd6a766' }),
-      stroke: new Stroke({ color: '#387047', width: 1.4 }),
-      text: new Text({ text: feature.get('khasra') ?? '', fill: new Fill({ color: '#245336' }), overflow: false }),
+      fill: new Fill({ color: parcelFill }),
+      stroke: new Stroke({ color: parcelInk, width: 1.4 }),
+      text: new Text({ text: feature.get('khasra') ?? '', fill: new Fill({ color: parcelInk }), overflow: false }),
     }),
   });
   const calculatedLayer = new VectorLayer({
@@ -87,7 +88,7 @@ export function createCadastralMap(options: MapOptions) {
     }),
     style: feature => new Style({ text: new Text({
       text: feature.get('label'), font: '12px sans-serif', offsetY: -7,
-      fill: new Fill({ color: '#245336' }), stroke: new Stroke({ color: '#fff', width: 3 }),
+      fill: new Fill({ color: parcelInk }), stroke: new Stroke({ color: '#fff', width: 3 }),
     }) }),
   });
   const view = new View({ projection: display, minZoom: 12, maxZoom: 19, enableRotation: false });
