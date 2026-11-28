@@ -213,12 +213,15 @@ describe('Android detail visibility is computed from the live camera',()=>{
   it('no longer caches coverage in React state',()=>{
     expect(source).not.toContain('detailCovered');
     expect(source).toContain('detailImageVisible({');
-    expect(source).toContain('const showDetail=!gestureActive.current&&detailImageVisible({');
+    expect(source).toContain('const showDetail=!gestureActiveState&&detailImageVisible({');
   });
   it('clears the sharper raster when a finger gesture starts',()=>{
     expect(source).toContain('onRegionWillChange={e=>{');
     expect(source).toContain('gestureActive.current=true;');
-    expect(source).toContain('publishDetailVisibility(false);');
+    // A ref alone never re-rendered, so the layer opacities kept the old detail
+    // image on screen after a zoom-out; the boundary must change React state.
+    expect(source).toContain('setGestureActiveState(true);');
+    expect(source).toContain('setGestureActiveState(false);');
   });
   it('keeps the camera stable and only sets a village-relative minimum zoom',()=>{
     expect(source).toContain('minZoom={minimumZoom} maxZoom={19}');
@@ -228,7 +231,8 @@ describe('Android detail visibility is computed from the live camera',()=>{
     expect(source).toContain('initialViewState={initialCameraView}');
   });
   it('traces coverage and detail visibility for the Android gesture test',()=>{
-    expect(source).toContain("type:next?'detail_shown':'detail_hidden'");
+    expect(source).toContain("type:showDetail?'detail_shown':'detail_hidden'");
+    expect(source).toContain('coverage:showDetail');
     expect(source).toContain('coverage:covered');
     expect(source).toContain("type:'camera'");
     expect(source).toContain("type:'viewport'");

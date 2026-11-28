@@ -81,6 +81,10 @@ export default function App() {
   const mapArea=useRef<View>(null);
   const mapViewport=useRef<{x:number;y:number;width:number;height:number}|null>(null);
   const [mapAreaSize,setMapAreaSize]=useState<{width:number;height:number}|null>(null);
+  // The gesture boundary is also React state: it must re-render, because a ref
+  // alone leaves the native layer opacities on the frame captured when the
+  // gesture started (the zoom-out postage stamp in issue #31).
+  const [gestureActiveState,setGestureActiveState]=useState(false);
   const [,setDetailVisibilityEpoch]=useState(0);
   const windowSize=useWindowDimensions();
   // The opt-in flag is used only by Android gesture-test builds; normal
@@ -137,7 +141,7 @@ export default function App() {
   detailRenderedRef.current=detailRendered;
   // Visibility is recomputed from the live camera, so a detail raster can never
   // stay on screen after the viewport has moved outside its geographic extent.
-  const showDetail=!gestureActive.current&&detailImageVisible({
+  const showDetail=!gestureActiveState&&detailImageVisible({
     detail:selectedDetail,detailRendered,detailZoom:detailZoom.current,
     camera:cameraBounds.current,cameraZoom:cameraZoom.current,
   });
@@ -146,9 +150,17 @@ export default function App() {
   const minimumZoom=useMemo(()=>
     bounds&&mapAreaSize?fitZoomForBounds(bounds,mapAreaSize.width,mapAreaSize.height,MIN_ZOOM_PADDING):12,
     [bounds,mapAreaSize]);
-  // Keep the gesture-test trace aligned with what actually renders, even when
-  // only a camera ref changed and no region event followed.
-  useEffect(()=>{publishDetailVisibility(showDetail);},[showDetail]);
+  // Trace what actually committed. Reporting from the render, not from an event
+  // handler, keeps the log honest about the layer opacities on screen.
+  useEffect(()=>{
+    if(showDetail===detailShownRef.current)return;
+    detailShownRef.current=showDetail;
+    traceZoom({type:showDetail?'detail_shown':'detail_hidden',coverage:showDetail,
+      zoom:cameraZoom.current,detail_zoom:detailZoom.current,
+      bounds:cameraBounds.current,
+      detail_window:detailWindowRef.current?.window.bounds??null,
+      viewport:mapViewport.current});
+  },[showDetail]);
   const showingSaved=mapMode==='saved'&&savedMap!==null;
   const findingParcel=rendered&&mapStatus==='ready'&&!showingSaved&&lookupStatus==='loading';
   const parcelResult=rendered&&mapStatus==='ready'&&!showingSaved&&lookupStatus==='ready'&&
@@ -290,17 +302,12 @@ export default function App() {
     if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify(value));
   }
 
-  /** Mirror the rendered decision. It changes only when live-camera coverage
-   * actually flips, so a pan does not re-render the whole map every frame. */
-  function publishDetailVisibility(next:boolean) {
-    if(next===detailShownRef.current)return;
-    detailShownRef.current=next;
-    setDetailVisibilityEpoch(epoch=>epoch+1);
-    traceZoom({type:next?'detail_shown':'detail_hidden',coverage:next,
-      zoom:cameraZoom.current,detail_zoom:detailZoom.current,
-      bounds:cameraBounds.current,
-      detail_window:detailWindowRef.current?.window.bounds??null,
-      viewport:mapViewport.current});
+  /** Re-render only when the decision would differ from the committed frame.
+   * Comparing against the committed value, not the handler's own flag, keeps the
+   * layer opacities in step with the camera without a render every frame. */
+  function reportDetailVisibility() {
+    const next=!gestureActive.current&&detailCoversCamera(cameraBounds.current);
+    if(next!==detailShownRef.current)setDetailVisibilityEpoch(epoch=>epoch+1);
   }
 
   function detailCoversCamera(raw:unknown):boolean {
@@ -315,7 +322,7 @@ export default function App() {
     if(typeof event?.zoom==='number'&&Number.isFinite(event.zoom))cameraZoom.current=event.zoom;
     const visible=sensibleBounds(event?.bounds);
     if(visible)cameraBounds.current=visible;
-    publishDetailVisibility(!gestureActive.current&&detailCoversCamera(visible));
+    reportDetailVisibility();
     return visible;
   }
 
@@ -626,7 +633,7 @@ export default function App() {
                     coverage:covered});
                   nativeImageRequest.current=null;
                   setDetailRendered(true);
-                  publishDetailVisibility(covered);
+                  reportDetailVisibility();
                   while(cachedImageFiles.current.length>8){
                     const old=cachedImageFiles.current.shift()!;
                     if(old.uri!==selectedDetailEntry?.baseUri&&old.uri!==selectedDetailEntry?.karamUri)
@@ -647,7 +654,7 @@ export default function App() {
               gestureActive.current=true;
               // Show the permanent village overview as soon as fingers land: a
               // detail raster is never left stretched under a moving camera.
-              publishDetailVisibility(false);
+              setGestureActiveState(true);
               if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
               cameraRefreshTimer.current=null;
               // The previous image stays visible, but superseded downloads
@@ -667,6 +674,7 @@ export default function App() {
             onRegionDidChange={e=>{
               gestureActive.current=false;
               const visible=noteCamera(e.nativeEvent);
+              setGestureActiveState(false);
               const covered=detailCoversCamera(visible);
               traceZoom({type:'camera',zoom:cameraZoom.current,
                 userInteraction:e.nativeEvent.userInteraction,
@@ -764,7 +772,6 @@ export default function App() {
                     id:villageId,window:next,
                     baseUri:baseOutput.uri,karamUri:karamOutput?.uri??null,
                   });
-                  publishDetailVisibility(false);
                 }catch{
                   // Keep previously rendered village overview on any WMS,
                   // cancellation, filesystem or image validation failure.
