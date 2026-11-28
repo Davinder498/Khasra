@@ -1,3 +1,15 @@
+## Live-camera detail coverage and village minimum zoom (2026-11-28)
+
+Issue #31 persisted after PR #30 because Android cached detail visibility in React state: `detailCovered` was set from a single region event, forced true when a PNG download completed, and never cleared when a gesture started. Whenever that flag disagreed with the native camera, the overview was drawn at opacity 0 and only a fragment of the sharper raster remained on the opaque background.
+
+Android now derives detail visibility from the live camera on every render (`detailImageVisible` in `shared/map-image.ts`): the sharper image must have completed its native frame, must have been built for the current zoom, and its immutable extent must still contain the whole camera. A finger gesture hides the sharper raster immediately so the fingers see the permanent village overview, and coverage is re-checked against the live camera just before a newly downloaded image is revealed. The web viewer already derived visibility from the live viewport, so no web change was needed here.
+
+`fitZoomForBounds` derives `Camera.minZoom` from the village's own Web Mercator size and the map area, keeping the village at 60% of the device width (capped by the 24/50 padding and clamped to 12–19). For Uggi-1 on a 412 dp portrait phone this is about 12.71, i.e. 0.56 zoom below the documented ~13.27 full-fit reference. It is recomputed on layout or orientation changes and never sends a camera command.
+
+The Android gesture job now also fails on rendered coverage: a node verifier measures the village footprint in the `00-overview` screenshot, projects it through each settled camera state, and requires the rendered raster to cover at least 98% of it, so transparent WMS margins are not mistaken for missing raster. `KHASRA_ZOOM_EVENT` carries `coverage`, `detail_shown`/`detail_hidden`, `detail_window`, and the map viewport; the trace verifier rejects any frame where `detail_shown` is not fully covered by the detail window. Parcel lookup, selection, saved maps, Karam extent, source identity and business logic are unchanged. Physical Android acceptance for issue #31 is still pending; CI can only prove camera stability, coverage geometry and that a sharper raster was revealed.
+
+---
+
 ## Standalone Netlify web app (2026-11-24)
 
 The React app at the site root uses the same first-party village, Karam, parcel and saved-map contracts as Android. OpenLayers renders the permanent whole-village image and requests a sharper, bounded image after a settled gesture. A detail image replaces the overview only while it covers the viewport. When Karam is enabled, the base and annotation images use the same geographic window. The site keeps its map mounted when reviewing a parcel so returning to the map preserves the view. The Android WebView pilot has a separate entry point.

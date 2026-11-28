@@ -1,3 +1,15 @@
+## Live-camera detail coverage and village minimum zoom (2026-11-28)
+
+The Android map no longer keeps a `detailCovered` React flag from PR #30. Detail visibility is computed from the live camera on every render: the sharper PNG must have finished a native frame, must have been built for the current zoom, and its geographic extent must still contain the whole camera window. A finger gesture immediately shows the permanent village overview, and coverage is re-checked against the live camera right before a newly downloaded image is revealed. This removes the partial-raster-on-cream-background failure without touching the camera, parcel lookup, saved maps or Karam extents.
+
+`Camera.minZoom` now comes from `fitZoomForBounds` in `shared/map-image.ts`, which keeps the village at 60% of the device width using the same Web Mercator scale that produces the documented Uggi-1 fit zoom of about 13.27 on a 412 dp phone. For Uggi-1 the floor is about 12.71; it is recomputed when the map area or orientation changes. The web viewer keeps its existing `minZoom` of 12 because that clamp is outside this fix.
+
+Test builds now trace `coverage`, `detail_shown`/`detail_hidden`, the detail window, the camera bounds and the map viewport. `scripts/verify-android-zoom-trace.mjs` rejects any frame that shows the sharper raster outside the live camera bounds. `scripts/verify-android-map-coverage.mjs` measures the village footprint in the `00-overview` screenshot, projects it through each settled camera state and fails when the rendered raster covers less than 98% of it, which is the visual regression the phone video showed.
+
+**Acceptance:** this was not run on a physical phone here. Repeat Uggi-1 pinch in/out, pan, Fit map, Karam off/on and parcel tap on an actual Android device before closing issue #31; `tsc`, Expo export and CI are not that test.
+
+---
+
 ## OpenLayers test startup recovery (2026-11-24)
 
 The owner reported no map rendered on the physical Android test. PR #37's existing Android gesture workflow was for the MapLibre baseline, not proof of the experimental OpenLayers path. The test WebView now has an explicitly sized container, lets its own loading/error page remain visible, waits for a nonzero map layout, waits for OpenLayers render completion after a base image load, and replays readiness on the native bridge handshake. A startup deadline reports the failed stage; initial HTTP failures are surfaced, not hidden behind an indefinite spinner. The browser smoke test serves a synthetic map through the actual built pilot page and verifies rendered dark pixels and bridge readiness using mobile-sized Chromium. This is not a real Android WebView or live Punjab visual parity test.

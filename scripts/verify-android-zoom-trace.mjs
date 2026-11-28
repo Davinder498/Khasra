@@ -7,6 +7,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const baseNames = ['in01','in02','out01','out02','in03','out03','pan01'];
 const zoomTypes = new Set(['camera']);
 
+function contains(outer, inner) {
+  return Array.isArray(outer) && Array.isArray(inner) && inner.length === 4 &&
+    outer.length === 4 &&
+    inner[0] >= outer[0] && inner[1] >= outer[1] &&
+    inner[2] <= outer[2] && inner[3] <= outer[3];
+}
+
 export function inspectZoomLog(lines) {
   let latestZoom = null;
   let latestUserZoom = null;
@@ -19,13 +26,32 @@ export function inspectZoomLog(lines) {
   const errors = [];
   const imageRequests=[];
   const imageRendered=[];
+  const detailVisibility=[];
+  let coverageViolations=0;
   let index = 0;
   for (const line of lines.split(/\r?\n/)) {
     index++;
-    const eventMatch = line.match(/KHASRA_ZOOM_EVENT\s+(\{[^}]*\})/);
+    const eventMatch = line.match(/KHASRA_ZOOM_EVENT\s+(\{.*\})\s*$/);
     if (eventMatch) {
       try {
         const value = JSON.parse(eventMatch[1]);
+        // A1: every frame that shows the sharper raster must prove that the
+        // raster's geographic extent still contains the live camera bounds.
+        if (value.type === 'detail_shown') {
+          const covers = value.coverage === true &&
+            contains(value.detail_window, value.bounds);
+          if (!covers) coverageViolations++;
+          detailVisibility.push({type:'detail_shown',index,covers});
+        }
+        if (value.type === 'detail_hidden') {
+          detailVisibility.push({type:'detail_hidden',index,
+            covers:value.coverage === true});
+        }
+        if (value.type === 'camera' && value.detail_shown === true) {
+          const covers = value.coverage === true &&
+            contains(value.detail_window, value.bounds);
+          if (!covers) coverageViolations++;
+        }
         if (value.type === 'image_requested' && typeof value.window === 'string') {
           imageRequests.push({window:value.window,delayMs:value.delay_ms,index});
         }
@@ -94,11 +120,23 @@ export function inspectZoomLog(lines) {
   // would leave the original UX complaint undetected.
   if (!imageRequests.length) errors.push('No sharper native map image was requested.');
   if (!imageRendered.length) errors.push('No sharper native map image finished rendering.');
+  const shown = detailVisibility.filter(event => event.type === 'detail_shown');
+  const hidden = detailVisibility.filter(event => event.type === 'detail_hidden');
+  if (coverageViolations) {
+    errors.push(coverageViolations + ' frame(s) showed the sharper raster outside the live '
+      + 'camera bounds (A1 coverage violation).');
+  }
+  if (!shown.length) errors.push('No sharper raster was ever shown at a settled state.');
+  if (shown.length && !hidden.some(event => event.index > shown[0].index)) {
+    errors.push('The sharper raster was never hidden when the next gesture started.');
+  }
   const durations=imageRendered.map(x=>x.elapsedMs).sort((a,b)=>a-b);
   const medianMs=durations.length?durations[Math.floor(durations.length/2)]:null;
   return {passed:errors.length===0,steps,errors,
     imageRefresh:{requested:imageRequests.length,rendered:imageRendered.length,
       samples:imageRendered,medianMs},
+    detailVisibility:{shown:shown.length,hidden:hidden.length,
+      coverageViolations},
     notes:[
     'Screenshots require a separate visual review for clipped maps, duplicates and Karam alignment.',
     'A passing camera trace does not independently prove raster image quality.'
@@ -120,9 +158,29 @@ function selfTest() {
   }
   lines.push('ReactNativeJS: KHASRA_ZOOM_EVENT {"type":"image_requested","window":"aabb","delay_ms":180}');
   lines.push('ReactNativeJS: KHASRA_ZOOM_EVENT {"type":"detail_native_rendered","window":"aabb","elapsed_ms":650}');
+  lines.push('ReactNativeJS: KHASRA_ZOOM_EVENT {"type":"detail_shown","coverage":true,'
+    + '"bounds":[75.41,31.21,75.42,31.22],"detail_window":[75.405,31.205,75.425,31.225]}');
+  lines.push('KhasraZoomUITest: BEFORE karam-in01');
+  lines.push('ReactNativeJS: KHASRA_ZOOM_EVENT {"type":"detail_hidden","coverage":false,'
+    + '"bounds":[75.41,31.21,75.42,31.22]}');
   lines.push('KhasraZoomUITest: COMPLETE');
   const valid = inspectZoomLog(lines.join('\n'));
   if (!valid.passed) throw new Error('Synthetic valid trace failed: ' + valid.errors.join('; '));
+  // A frame that reveals a raster outside its own extent must be rejected (A1).
+  const uncovered = lines.filter(line=>!line.includes('"detail_shown"'));
+  uncovered.splice(uncovered.findIndex(line=>line.includes('COMPLETE')),
+    0,
+    'ReactNativeJS: KHASRA_ZOOM_EVENT {"type":"detail_shown","coverage":false,'
+      + '"bounds":[75.30,31.10,75.50,31.30],"detail_window":[75.405,31.205,75.425,31.225]}');
+  const violation = inspectZoomLog(uncovered.join('\n'));
+  if (violation.passed || !violation.errors.some(x=>x.includes('A1 coverage violation'))) {
+    throw new Error('Synthetic coverage violation was not rejected.');
+  }
+  const neverShown = inspectZoomLog(lines.filter(line=>
+    !line.includes('"detail_shown"') && !line.includes('"detail_hidden"')).join('\n'));
+  if (neverShown.passed || !neverShown.errors.some(x=>x.includes('No sharper raster was ever shown'))) {
+    throw new Error('A trace that never showed the sharper raster was incorrectly accepted.');
+  }
   const snapped = [...lines];
   const settledIndex = snapped.findIndex(line=>line==='KhasraZoomUITest: SETTLED in01');
   snapped.splice(settledIndex,0,
