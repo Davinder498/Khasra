@@ -137,7 +137,7 @@ export default function App() {
   detailRenderedRef.current=detailRendered;
   // Visibility is recomputed from the live camera, so a detail raster can never
   // stay on screen after the viewport has moved outside its geographic extent.
-  const showDetail=detailImageVisible({
+  const showDetail=!gestureActive.current&&detailImageVisible({
     detail:selectedDetail,detailRendered,detailZoom:detailZoom.current,
     camera:cameraBounds.current,cameraZoom:cameraZoom.current,
   });

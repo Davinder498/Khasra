@@ -28,6 +28,8 @@ export function inspectZoomLog(lines) {
   const imageRendered=[];
   const detailVisibility=[];
   let coverageViolations=0;
+  let minimumZoom=null;
+  const floorViolations=[];
   let index = 0;
   for (const line of lines.split(/\r?\n/)) {
     index++;
@@ -46,6 +48,14 @@ export function inspectZoomLog(lines) {
         if (value.type === 'detail_hidden') {
           detailVisibility.push({type:'detail_hidden',index,
             covers:value.coverage === true});
+        }
+        if (value.type === 'village' && Number.isFinite(value.minimum_zoom)) {
+          minimumZoom=value.minimum_zoom;
+        }
+        if (value.type === 'camera' && Number.isFinite(value.zoom) &&
+            value.userInteraction === true && Number.isFinite(minimumZoom) &&
+            value.zoom < minimumZoom-.01) {
+          floorViolations.push({index,zoom:value.zoom,minimumZoom});
         }
         if (value.type === 'camera' && value.detail_shown === true) {
           const covers = value.coverage === true &&
@@ -126,6 +136,11 @@ export function inspectZoomLog(lines) {
     errors.push(coverageViolations + ' frame(s) showed the sharper raster outside the live '
       + 'camera bounds (A1 coverage violation).');
   }
+  if (floorViolations.length) {
+    errors.push(floorViolations.length + ' gesture state(s) zoomed out below the village '
+      + 'minimum zoom (' + floorViolations[0].zoom.toFixed(2) + ' < '
+      + floorViolations[0].minimumZoom.toFixed(2) + ').');
+  }
   if (!shown.length) errors.push('No sharper raster was ever shown at a settled state.');
   if (shown.length && !hidden.some(event => event.index > shown[0].index)) {
     errors.push('The sharper raster was never hidden when the next gesture started.');
@@ -137,6 +152,7 @@ export function inspectZoomLog(lines) {
       samples:imageRendered,medianMs},
     detailVisibility:{shown:shown.length,hidden:hidden.length,
       coverageViolations},
+    minimumZoom, floorViolations:floorViolations.length,
     notes:[
     'Screenshots require a separate visual review for clipped maps, duplicates and Karam alignment.',
     'A passing camera trace does not independently prove raster image quality.'
@@ -146,6 +162,7 @@ export function inspectZoomLog(lines) {
 function selfTest() {
   let lines = ['ReactNativeJS: KHASRA_ZOOM_EVENT {"type":"camera","zoom":15,"userInteraction":false}',
     'KhasraZoomUITest: BASELINE'];
+  lines.push('ReactNativeJS: KHASRA_ZOOM_EVENT {"type":"village","bounds":[75.4,31.2,75.5,31.3],"minimum_zoom":13.5}');
   let zoom = 15;
   for (const name of baseNames) {
     lines.push('KhasraZoomUITest: BEFORE ' + name);
@@ -175,6 +192,13 @@ function selfTest() {
   const violation = inspectZoomLog(uncovered.join('\n'));
   if (violation.passed || !violation.errors.some(x=>x.includes('A1 coverage violation'))) {
     throw new Error('Synthetic coverage violation was not rejected.');
+  }
+  const belowFloor = [...lines];
+  belowFloor.splice(belowFloor.findIndex(line=>line.includes('SETTLED out02')),0,
+    'ReactNativeJS: KHASRA_ZOOM_EVENT {"type":"camera","zoom":12.9,"userInteraction":true}');
+  const floored = inspectZoomLog(belowFloor.join('\n'));
+  if (floored.passed || !floored.errors.some(x=>x.includes('below the village'))) {
+    throw new Error('Zooming below the village minimum zoom was not rejected.');
   }
   const neverShown = inspectZoomLog(lines.filter(line=>
     !line.includes('"detail_shown"') && !line.includes('"detail_hidden"')).join('\n'));

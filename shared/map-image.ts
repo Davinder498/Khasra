@@ -86,7 +86,11 @@ export function imageWindowCoversBounds(window: LiveImageWindow, raw: unknown, m
   return view[0]>=w+x&&view[1]>=s+y&&view[2]<=e-x&&view[3]<=n-y;
 }
 
-const tilePixels = 256;
+// MapLibre scales a world at 512 px per tile; the device trace of the Android
+// map confirms it (a 392.73 dp viewport at MapLibre zoom 12.65 spans 0.04296°
+// only with 512). A 256 assumption lifted the floor above the fit zoom and
+// clamped the camera, which clipped the village on both sides.
+const tilePixels = 512;
 const zoomFloor = 12;
 const zoomCeiling = 19;
 /** The village must never shrink below this share of the device width. */

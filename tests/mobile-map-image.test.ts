@@ -13,11 +13,14 @@ const uggiOne=[75.39968476441219,31.200501020635894,75.45145853627771,31.2318457
 const phone={width:412,height:732};
 const mapPadding={top:24,right:24,bottom:50,left:24};
 const mercatorY=(latitude:number)=>Math.log(Math.tan(Math.PI/4+latitude*Math.PI/360))*180/Math.PI;
-/** Screen pixels the village occupies at a Web Mercator zoom level. */
+// MapLibre draws a world at 512 px per tile; the Android device trace confirms
+// it (392.73 dp at zoom 12.65 spans 0.04296 degrees only with 512).
+const tilePixels=512;
+/** Screen pixels the village occupies at a MapLibre zoom level. */
 function villagePixels(bounds:readonly number[],zoom:number){
   return {
-    width:(bounds[2]!-bounds[0]!)*256*Math.pow(2,zoom)/360,
-    height:Math.abs(mercatorY(bounds[3]!)-mercatorY(bounds[1]!))*256*Math.pow(2,zoom)/360,
+    width:(bounds[2]!-bounds[0]!)*tilePixels*Math.pow(2,zoom)/360,
+    height:Math.abs(mercatorY(bounds[3]!)-mercatorY(bounds[1]!))*tilePixels*Math.pow(2,zoom)/360,
   };
 }
 describe('single WMS image used for an Android camera viewport',()=>{
@@ -107,9 +110,20 @@ describe('village-relative minimum zoom',()=>{
     expect(zoom).toBeGreaterThanOrEqual(12);
     expect(zoom).toBeLessThanOrEqual(19);
     expect(pixels.width/phone.width).toBeGreaterThanOrEqual(minVillageViewportFraction-.001);
-    // The documented full-fit reference for this village is about 13.27, so a
-    // 60% floor inside the 12-19 clamp follows from the same Mercator scale.
-    expect(zoom).toBeCloseTo(12.71,1);
+    // The 60% target for this village needs 11.71, so the 12 floor applies and
+    // the village still fills about 73% of the phone width.
+    expect(zoom).toBe(12);
+    expect(pixels.width/phone.width).toBeGreaterThan(.7);
+  });
+  it('never raises the floor above the whole-village fit (Android device trace)',()=>{
+    // Measured on the Uggi-1 emulator: 392.73 x 598.18 dp map area, the whole
+    // village fit at MapLibre zoom 12.194. A floor above that would clamp the
+    // camera and clip the village on both sides, which is a #31 symptom.
+    const deviceFit=Number(
+      (Math.log2((392.7272644042969-48)*360/((uggiOne[2]!-uggiOne[0]!)*tilePixels))).toFixed(3));
+    const floor=fitZoomForBounds([...uggiOne],392.7272644042969,598.1817626953125,mapPadding);
+    expect(deviceFit).toBeCloseTo(12.194,2);
+    expect(floor).toBeLessThanOrEqual(deviceFit);
   });
   it('keeps small and large villages readable on narrow, wide and landscape screens',()=>{
     const screens=[[412,732],[732,412],[320,600],[600,320],[360,640]];
@@ -199,7 +213,7 @@ describe('Android detail visibility is computed from the live camera',()=>{
   it('no longer caches coverage in React state',()=>{
     expect(source).not.toContain('detailCovered');
     expect(source).toContain('detailImageVisible({');
-    expect(source).toContain('const showDetail=detailImageVisible({');
+    expect(source).toContain('const showDetail=!gestureActive.current&&detailImageVisible({');
   });
   it('clears the sharper raster when a finger gesture starts',()=>{
     expect(source).toContain('onRegionWillChange={e=>{');
