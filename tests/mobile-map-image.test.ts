@@ -115,6 +115,9 @@ describe('village-relative minimum zoom',()=>{
     expect(zoom).toBe(12);
     expect(pixels.width/phone.width).toBeGreaterThan(.7);
   });
+  // This test recomputes the fit with the same tile constant as the
+  // implementation, so on its own it cannot catch a reinstated 256 px world.
+  // The 60% test above (expect(zoom).toBe(12) for 412 dp) is what pins 512.
   it('never raises the floor above the whole-village fit (Android device trace)',()=>{
     // Measured on the Uggi-1 emulator: 392.73 x 598.18 dp map area, the whole
     // village fit at MapLibre zoom 12.194. A floor above that would clamp the
