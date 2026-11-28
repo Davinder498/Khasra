@@ -115,6 +115,14 @@ async function work(db:DB,c:Control,leaseToken:string){
    return json({status:"inventory_saved",village_id:c.village_id,source_features:rows.length});
   }catch(e){
    const message="inventory: "+describe(e);
+   // Defer only an exact empty source inventory, under the existing lease.
+   // All other failures, rate limits and the third attempt use the existing path.
+   if(message==="inventory: Inventory contains zero source features; availability unconfirmed"&&!c.auto_advance){
+    const {data:attempts,error:deferError}=await db.rpc("kisaan_defer_empty_inventory",{p_village_id:c.village_id,p_token:leaseToken});
+    if(deferError)throw deferError;
+    if(typeof attempts==="number"&&(attempts===1||attempts===2))
+     return json({status:"empty_inventory_deferred",village_id:c.village_id,attempts,retry_after_minutes:attempts===1?10:20});
+   }
    return sourceError(db,c,message,/Source HTTP (401|403|429)/.test(message)||/code=42501/.test(message));
   }
  }
