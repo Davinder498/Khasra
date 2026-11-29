@@ -20,6 +20,7 @@ import { fieldStorage } from './my-field-storage';
 import { cadastralRasterPaint } from '../shared/raster-paint';
 import { searchSavedKhasra, findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
 import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, imageWindowCoversBounds, needsDetailImage, detailImageAllowed, imageWindowKey, type LiveImageWindow } from '../shared/map-image';
+import { detailRequestIsCurrent, stageDetailImages } from '../shared/detail-image';
 
 const wordmark = require('../shared/art/khasra.png');
 const homeIcons = {
@@ -86,6 +87,8 @@ export default function App() {
   const [mapError,setMapError]=useState('');
   const [rendered,setRendered]=useState(false);
   const [showKaram,setShowKaram]=useState(true);
+  const showKaramRef=useRef(showKaram);
+  showKaramRef.current=showKaram;
   const [lazyKaramPath,setLazyKaramPath]=useState<string|null>(null);
   const [mapMode,setMapMode]=useState<'live'|'saved'>('live');
   const [savedMap,setSavedMap]=useState<SavedVillageMap|null>(null);
@@ -620,47 +623,63 @@ export default function App() {
                   base=new File(folder,villageId+'-'+key+'-'+generation+'-base.png');
                   if(showKaram&&lengthTiles)
                     karam=new File(folder,villageId+'-'+key+'-'+generation+'-karam.png');
-                  const results=await Promise.all([
-                    File.downloadFileAsync(apiBase+imageWindowUrl(villageId,next),
-                      base,{signal:downloadController.signal}),
-                    ...(karam?[File.downloadFileAsync(
-                      apiBase+imageWindowUrl(villageId,next,true),
-                      karam,{signal:downloadController.signal})]:[]),
-                  ]);
-                  if(downloadController.signal.aborted||
-                    chosenId.current!==villageId||imageRequestGeneration.current!==generation){
-                    for(const file of results)try{file.delete();}catch{}
-                    return;
-                  }
-                  if(results.some(file=>!file.exists||file.size===null||
-                     file.size<24||file.size>2_000_000))
-                    throw new Error('Incomplete cadastral image.');
-                  if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
-                    type:'image_downloaded',window:key,elapsed_ms:Date.now()-started,
-                  }));
-                  const baseOutput=results[0]!;
-                  const karamOutput=results[1]??null;
-                  cachedImageFiles.current.push(...results);
-                  // Bound storage even if MapLibre never reports another fully
-                  // rendered frame (for example during a source outage).
-                  const keep=new Set([
-                    detailWindow?.baseUri,detailWindow?.karamUri,
-                    baseOutput.uri,karamOutput?.uri,
-                  ]);
-                  const removeCount=Math.max(0,cachedImageFiles.current.length-10);
-                  for(const old of cachedImageFiles.current.splice(0,removeCount)){
-                    if(keep.has(old.uri))cachedImageFiles.current.push(old);
-                    else try{old.delete();}catch{/* OS cache can be evicted. */}
-                  }
-                  nativeImageRequest.current={
-                    villageId,key,started,downloadedAt:Date.now(),
+                  const pruneCachedImages=(keepUris:(string|null|undefined)[])=>{
+                    const keep=new Set(keepUris.filter((uri):uri is string=>Boolean(uri)));
+                    const removeCount=Math.max(0,cachedImageFiles.current.length-10);
+                    for(const old of cachedImageFiles.current.splice(0,removeCount)){
+                      if(keep.has(old.uri))cachedImageFiles.current.push(old);
+                      else try{old.delete();}catch{/* OS cache can be evicted. */}
+                    }
                   };
-                  setDetailRendered(false);
-                  setDetailWindow({
-                    id:villageId,window:next,
-                    baseUri:baseOutput.uri,karamUri:karamOutput?.uri??null,
+                  const baseDownload=File.downloadFileAsync(
+                    apiBase+imageWindowUrl(villageId,next),
+                    base,{signal:downloadController.signal});
+                  const karamDownload=karam?File.downloadFileAsync(
+                    apiBase+imageWindowUrl(villageId,next,true),
+                    karam,{signal:downloadController.signal}):null;
+                  const staged=await stageDetailImages(baseDownload,karamDownload,{
+                    isCurrent:()=>detailRequestIsCurrent({
+                      aborted:downloadController.signal.aborted,
+                      chosenVillageId:chosenId.current,
+                      villageId,generation,
+                      currentGeneration:imageRequestGeneration.current,
+                    }),
+                    attachKaram:()=>showKaramRef.current,
+                    onBase:baseOutput=>{
+                      cachedImageFiles.current.push(baseOutput);
+                      // Bound storage even if MapLibre never reports another fully rendered
+                      // frame (for example during a source outage).
+                      pruneCachedImages([
+                        detailWindow?.baseUri,detailWindow?.karamUri,baseOutput.uri,
+                      ]);
+                      if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
+                        type:'image_downloaded',window:key,elapsed_ms:Date.now()-started,
+                      }));
+                      nativeImageRequest.current={
+                        villageId,key,started,downloadedAt:Date.now(),
+                      };
+                      setDetailRendered(false);
+                      setDetailWindow({
+                        id:villageId,window:next,
+                        baseUri:baseOutput.uri,karamUri:null,
+                      });
+                      setDetailCovered(true);
+                    },
                   });
-                  setDetailCovered(true);
+                  const karamOutput=staged.karam;
+                  if(karamOutput){
+                    cachedImageFiles.current.push(karamOutput);
+                    pruneCachedImages([
+                      detailWindow?.baseUri,detailWindow?.karamUri,
+                      staged.base.uri,karamOutput.uri,
+                    ]);
+                    setDetailWindow(previous=>previous&&previous.id===villageId&&
+                      previous.baseUri===staged.base.uri
+                      ? {...previous,karamUri:karamOutput.uri}
+                      : previous);
+                  }else if(karam?.exists){
+                    try{karam.delete();}catch{/* Temporary file is managed by the OS. */}
+                  }
                 }catch{
                   // Keep previously rendered village overview on any WMS,
                   // cancellation, filesystem or image validation failure.
@@ -699,11 +718,10 @@ export default function App() {
                   type="raster" source={'live-bhunaksha-detail-'+imageWindowKey(selectedDetail)}
                   paint={cadastralRasterPaint(showDetail?1:.001)}/>
               </ImageSource>}
-            {!showingSaved&&selectedDetail&&lengthTiles&&
+            {!showingSaved&&selectedDetail&&lengthTiles&&selectedDetailEntry?.karamUri&&
               <ImageSource key={'live-karam-detail-'+imageWindowKey(selectedDetail)}
                 id={'live-karam-detail-'+imageWindowKey(selectedDetail)}
-                url={selectedDetailEntry?.karamUri ??
-                  apiBase+imageWindowUrl(selected!.id,selectedDetail,true)}
+                url={selectedDetailEntry.karamUri}
                 coordinates={imageCorners(selectedDetail.bounds)}>
                 <Layer id={'live-karam-detail-layer-'+imageWindowKey(selectedDetail)}
                   type="raster" source={'live-karam-detail-'+imageWindowKey(selectedDetail)}
