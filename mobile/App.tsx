@@ -3,7 +3,7 @@ import { parcelFill, parcelInk } from '../shared/map-palette';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Image, BackHandler, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar,
-  StyleSheet, Text, TextInput, View,
+  StyleSheet, Text, TextInput, useWindowDimensions, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -19,7 +19,7 @@ import { matchingOwners, ownerQueryLimit } from '../shared/owner-search';
 import { fieldStorage } from './my-field-storage';
 import { cadastralRasterPaint } from '../shared/raster-paint';
 import { searchSavedKhasra, findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
-import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, imageWindowCoversBounds, needsDetailImage, detailImageAllowed, imageWindowKey, type LiveImageWindow } from '../shared/map-image';
+import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, imageWindowCoversBounds, needsDetailImage, detailImageAllowed, imageWindowKey, fitZoomForBounds, detailImageVisible, type LiveImageWindow } from '../shared/map-image';
 
 const wordmark = require('../shared/art/khasra.png');
 const homeIcons = {
@@ -35,6 +35,7 @@ const GREEN = '#075A37';
 const EMERALD = '#176844';
 const LEAF = '#DCECDD';
 const PAPER = '#F8F9F5';
+const MIN_ZOOM_PADDING = {top:24,right:24,bottom:50,left:24} as const;
 
 function dateOnly(date: string | null | undefined) { return date?.slice(0,10) ?? 'Unknown'; }
 function Action({title,sub,icon,onPress,disabled}: {title:string;sub:string;icon:string;onPress:()=>void;disabled?:boolean}) {
@@ -56,7 +57,7 @@ export default function App() {
   const pilotFitSeq=useRef(0);
   const cameraRefreshTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const imageRequestGeneration=useRef(0);
-  const nativeImageRequest=useRef<{villageId:string;key:string;started:number;downloadedAt?:number}|null>(null);
+  const nativeImageRequest=useRef<{villageId:string;key:string;started:number;downloadedAt?:number;pose:number|null}|null>(null);
   const imageDownloadController=useRef<AbortController|null>(null);
   const imageRevealTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const cachedImageFiles=useRef<File[]>([]);
@@ -67,8 +68,25 @@ export default function App() {
   const [detailWindow,setDetailWindow]=useState<{
     id:string;window:LiveImageWindow;baseUri:string;karamUri:string|null;
   }|null>(null);
-  const [detailCovered,setDetailCovered]=useState(false);
   const [detailRendered,setDetailRendered]=useState(false);
+  // Camera state is mirrored in refs so detail visibility is derived from the
+  // live viewport on every render instead of a flag captured at download time.
+  const cameraBounds=useRef<Bounds|null>(null);
+  const cameraZoom=useRef<number|null>(null);
+  const detailZoom=useRef<number|null>(null);
+  const detailWindowRef=useRef<{id:string;window:LiveImageWindow}|null>(null);
+  const detailRenderedRef=useRef(false);
+  const detailShownRef=useRef(false);
+  const gestureActive=useRef(false);
+  const mapArea=useRef<View>(null);
+  const mapViewport=useRef<{x:number;y:number;width:number;height:number}|null>(null);
+  const [mapAreaSize,setMapAreaSize]=useState<{width:number;height:number}|null>(null);
+  // The gesture boundary is also React state: it must re-render, because a ref
+  // alone leaves the native layer opacities on the frame captured when the
+  // gesture started (the zoom-out postage stamp in issue #31).
+  const [gestureActiveState,setGestureActiveState]=useState(false);
+  const [,setDetailVisibilityEpoch]=useState(0);
+  const windowSize=useWindowDimensions();
   // The opt-in flag is used only by Android gesture-test builds; normal
   // production releases do not log cadastral map interaction.
   const zoomTrace=process.env.EXPO_PUBLIC_KHASRA_ZOOM_TRACE==='1';
@@ -119,7 +137,30 @@ export default function App() {
     [current?.village.id,current?.bounds]);
   const selectedDetailEntry=detailWindow?.id===current?.village.id?detailWindow:null;
   const selectedDetail=selectedDetailEntry?.window??null;
-  const showDetail=Boolean(selectedDetail&&detailCovered&&detailRendered);
+  detailWindowRef.current=selectedDetailEntry?{id:selectedDetailEntry.id,window:selectedDetailEntry.window}:null;
+  detailRenderedRef.current=detailRendered;
+  // Visibility is recomputed from the live camera, so a detail raster can never
+  // stay on screen after the viewport has moved outside its geographic extent.
+  const showDetail=!gestureActiveState&&detailImageVisible({
+    detail:selectedDetail,detailRendered,detailZoom:detailZoom.current,
+    camera:cameraBounds.current,cameraZoom:cameraZoom.current,
+  });
+  // Keep the village filling the screen: minZoom is derived from its own
+  // Mercator size and the map area, then recomputed on a rotation or resize.
+  const minimumZoom=useMemo(()=>
+    bounds&&mapAreaSize?fitZoomForBounds(bounds,mapAreaSize.width,mapAreaSize.height,MIN_ZOOM_PADDING):12,
+    [bounds,mapAreaSize]);
+  // Trace what actually committed. Reporting from the render, not from an event
+  // handler, keeps the log honest about the layer opacities on screen.
+  useEffect(()=>{
+    if(showDetail===detailShownRef.current)return;
+    detailShownRef.current=showDetail;
+    traceZoom({type:showDetail?'detail_shown':'detail_hidden',coverage:showDetail,
+      zoom:cameraZoom.current,detail_zoom:detailZoom.current,
+      bounds:cameraBounds.current,
+      detail_window:detailWindowRef.current?.window.bounds??null,
+      viewport:mapViewport.current});
+  },[showDetail]);
   const showingSaved=mapMode==='saved'&&savedMap!==null;
   const findingParcel=rendered&&mapStatus==='ready'&&!showingSaved&&lookupStatus==='loading';
   const parcelResult=rendered&&mapStatus==='ready'&&!showingSaved&&lookupStatus==='ready'&&
@@ -168,7 +209,10 @@ export default function App() {
     nativeImageRequest.current=null;
     pendingCameraAction.current=false;
     pendingOpenFieldFit.current=restored?.bounds??null;
-    setDetailWindow(null);setDetailCovered(false);setDetailRendered(false);setPilotFit(null);
+    setDetailWindow(null);setDetailRendered(false);setPilotFit(null);
+    detailWindowRef.current=null;detailRenderedRef.current=false;
+    detailShownRef.current=false;detailZoom.current=null;
+    cameraBounds.current=null;cameraZoom.current=null;gestureActive.current=false;
     setLazyKaramPath(null);
     setSelected(village);setOwnerVillage(null);setMetadata(null);setParcel(restored??null);setMatches([]);setKhasra('');
     setParcelTab('details');setOwnerName('');setNamingField(false);
@@ -220,6 +264,16 @@ export default function App() {
     return()=>controller.abort();
   },[screen,selected?.id,current?.available,rendered,showingSaved,karamPath]);
 
+  // Opt-in gesture evidence only: the village rectangle the emulator test
+  // projects into screenshot pixels. No parcel or ownership data is logged.
+  useEffect(()=>{
+    if(!zoomTrace||!rendered||!current?.bounds||!current.available)return;
+    traceZoom({type:'village',village:current.village.id,bounds:current.bounds,
+      viewport:mapViewport.current,minimum_zoom:minimumZoom,
+      window_width:windowSize.width,window_height:windowSize.height});
+  },[zoomTrace,rendered,current?.bounds,current?.village.id,current?.available,
+    minimumZoom,windowSize.width,windowSize.height]);
+
   useEffect(()=>()=>{lookupController.current?.abort();karamController.current?.abort();
     if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
     if(imageRevealTimer.current!==null)clearTimeout(imageRevealTimer.current);
@@ -243,6 +297,34 @@ export default function App() {
     pendingOpenFieldFit.current=null;
     fitParcel(restoredBounds);
   },[screen,rendered,mapStatus,showingSaved,fitParcel]);
+
+  function traceZoom(value:Record<string,unknown>) {
+    if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify(value));
+  }
+
+  /** Re-render only when the decision would differ from the committed frame.
+   * Comparing against the committed value, not the handler's own flag, keeps the
+   * layer opacities in step with the camera without a render every frame. */
+  function reportDetailVisibility() {
+    const next=!gestureActive.current&&detailCoversCamera(cameraBounds.current);
+    if(next!==detailShownRef.current)setDetailVisibilityEpoch(epoch=>epoch+1);
+  }
+
+  function detailCoversCamera(raw:unknown):boolean {
+    return detailImageVisible({
+      detail:detailWindowRef.current?.window??null,
+      detailRendered:detailRenderedRef.current,
+      detailZoom:detailZoom.current,camera:raw,cameraZoom:cameraZoom.current,
+    });
+  }
+
+  function noteCamera(event:{bounds?:unknown;zoom?:number}|undefined):Bounds|null {
+    if(typeof event?.zoom==='number'&&Number.isFinite(event.zoom))cameraZoom.current=event.zoom;
+    const visible=sensibleBounds(event?.bounds);
+    if(visible)cameraBounds.current=visible;
+    reportDetailVisibility();
+    return visible;
+  }
 
   function saveField() {
     if(!selected||!parcel)return;
@@ -493,7 +575,19 @@ export default function App() {
         <View style={styles.mapTabActive}><Text style={styles.mapTabActiveText}>{showingSaved?'Saved village map':'Cadastral map'}</Text></View>
         <View style={styles.mapTabDisabled}><Text style={styles.mapTabDisabledText}>Satellite · later</Text></View>
       </View>
-      <View style={styles.mapArea}>
+      <View style={styles.mapArea} ref={mapArea} onLayout={event=>{
+        const {width,height}=event.nativeEvent.layout;
+        setMapAreaSize(previous=>previous&&previous.width===width&&previous.height===height
+          ?previous:{width,height});
+        // The gesture test projects the village rectangle into screenshot
+        // pixels, so record the map frame and the window it sits in.
+        mapArea.current?.measureInWindow((x,y,measuredWidth,measuredHeight)=>{
+          if(!(measuredWidth>0)||!(measuredHeight>0))return;
+          mapViewport.current={x,y,width:measuredWidth,height:measuredHeight};
+          traceZoom({type:'viewport',...mapViewport.current,
+            window_width:windowSize.width,window_height:windowSize.height});
+        });
+      }}>
         {mapStatus==='ready'&&current?.available&&bounds&&openLayersTest&&!showingSaved&&
           <OpenLayersPilot key={`${selected!.id}-${attempt}`} village={selected!.id}
             karam={Boolean(lengthTiles)} plot={highlighted?.plotId??null} fit={pilotFit}
@@ -522,12 +616,24 @@ export default function App() {
                 // finish before hiding the permanent village overview.
                 const reveal=()=>{
                   if(nativeImageRequest.current!==request)return;
-                  if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
-                    type:'detail_native_rendered',window:key,
+                  // Re-check coverage against the live camera immediately
+                  // before revealing: the finger may have moved again while
+                  // the local PNG decoded.
+                  detailZoom.current=request.pose??cameraZoom.current;
+                  detailRenderedRef.current=true;
+                  const covered=detailImageVisible({
+                    detail:selectedDetail,detailRendered:true,detailZoom:detailZoom.current,
+                    camera:cameraBounds.current,cameraZoom:cameraZoom.current,
+                  });
+                  traceZoom({type:'detail_native_rendered',window:key,
                     elapsed_ms:Date.now()-request.started,
-                  }));
+                    bounds:cameraBounds.current,
+                    detail_window:selectedDetail?.bounds??null,
+                    zoom:cameraZoom.current,detail_zoom:detailZoom.current,
+                    coverage:covered});
                   nativeImageRequest.current=null;
                   setDetailRendered(true);
+                  reportDetailVisibility();
                   while(cachedImageFiles.current.length>8){
                     const old=cachedImageFiles.current.shift()!;
                     if(old.uri!==selectedDetailEntry?.baseUri&&old.uri!==selectedDetailEntry?.karamUri)
@@ -545,6 +651,10 @@ export default function App() {
             }}
             onRegionWillChange={e=>{
               if(!e.nativeEvent.userInteraction)return;
+              gestureActive.current=true;
+              // Show the permanent village overview as soon as fingers land: a
+              // detail raster is never left stretched under a moving camera.
+              setGestureActiveState(true);
               if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
               cameraRefreshTimer.current=null;
               // The previous image stays visible, but superseded downloads
@@ -557,42 +667,42 @@ export default function App() {
               imageRequestGeneration.current++;
             }}
             onRegionIsChanging={e=>{
-              if(!current?.bounds||!selectedDetail)return;
-              const visible=sensibleBounds(e.nativeEvent.bounds);
-              if(!visible)return;
-              const covered=needsDetailImage(current.bounds,visible)&&
-                imageWindowCoversBounds(selectedDetail,visible,.015);
-              setDetailCovered(previous=>previous===covered?previous:covered);
+              // Programmatic camera animations (Fit map, parcel zoom) move the
+              // viewport too, so coverage follows every region update.
+              noteCamera(e.nativeEvent);
             }}
             onRegionDidChange={e=>{
-              if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
-                type:'camera',zoom:e.nativeEvent.zoom,
+              gestureActive.current=false;
+              const visible=noteCamera(e.nativeEvent);
+              setGestureActiveState(false);
+              const covered=detailCoversCamera(visible);
+              traceZoom({type:'camera',zoom:cameraZoom.current,
                 userInteraction:e.nativeEvent.userInteraction,
-              }));
+                bounds:visible,village:current?.bounds??null,
+                viewport:mapViewport.current,
+                detail_window:detailWindowRef.current?.window.bounds??null,
+                detail_zoom:detailZoom.current,
+                coverage:covered,detail_shown:detailShownRef.current,
+              });
               if(!selected||!current?.available||!current.bounds||showingSaved)return;
               const intentional=shouldRefreshImageForCameraChange(
                 e.nativeEvent.userInteraction,pendingCameraAction.current);
               pendingCameraAction.current=false;
-              if(!intentional)return;
-              const visible=sensibleBounds(e.nativeEvent.bounds);
-              if(!visible)return;
+              if(!intentional||!visible)return;
               if(cameraRefreshTimer.current!==null)clearTimeout(cameraRefreshTimer.current);
               imageDownloadController.current?.abort();
               imageDownloadController.current=null;
               const generation=++imageRequestGeneration.current;
               const villageId=selected.id;
-              // On zoom-out, show the permanent village image immediately.
-              // Never let a previously zoomed-in rectangle float alone on
-              // an otherwise empty map while the network is loading.
-              if(!needsDetailImage(current.bounds,visible)){
-                setDetailCovered(false);
-                return;
-              }
-              if(selectedDetail&&windowContainsEnough(selectedDetail,visible)){
-                setDetailCovered(true);
-                return;
-              }
-              setDetailCovered(false);
+              // Zoomed out past the sharper image: the overview already fills
+              // the map, so never let a small rectangle float on blank canvas.
+              if(!needsDetailImage(current.bounds,visible))return;
+              // The mounted image still covers this view at its own scale, so
+              // it stays sharp without another download.
+              if(selectedDetail&&windowContainsEnough(selectedDetail,visible)&&
+                 detailZoom.current!==null&&cameraZoom.current!==null&&
+                 Math.abs(cameraZoom.current-detailZoom.current)<=.05)return;
+              const pose=cameraZoom.current;
               const next=imageWindowForBounds(visible,.35);
               if(!next||!detailImageAllowed(next,current.bounds)||
                 !imageWindowCoversBounds(next,visible,.015))return;
@@ -609,10 +719,9 @@ export default function App() {
                 const started=Date.now();
                 const downloadController=new AbortController();
                 imageDownloadController.current=downloadController;
-                if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
-                  type:'image_requested',window:key,delay_ms:started-gestureEnd,
-                  karam:showKaram&&Boolean(lengthTiles),
-                }));
+                traceZoom({type:'image_requested',window:key,
+                  delay_ms:started-gestureEnd,
+                  karam:showKaram&&Boolean(lengthTiles)});
                 let base:File|null=null,karam:File|null=null;
                 try{
                   const folder=new Directory(Paths.cache,'khasra-live-wms');
@@ -635,9 +744,8 @@ export default function App() {
                   if(results.some(file=>!file.exists||file.size===null||
                      file.size<24||file.size>2_000_000))
                     throw new Error('Incomplete cadastral image.');
-                  if(zoomTrace)console.info('KHASRA_ZOOM_EVENT '+JSON.stringify({
-                    type:'image_downloaded',window:key,elapsed_ms:Date.now()-started,
-                  }));
+                  traceZoom({type:'image_downloaded',window:key,
+                    elapsed_ms:Date.now()-started});
                   const baseOutput=results[0]!;
                   const karamOutput=results[1]??null;
                   cachedImageFiles.current.push(...results);
@@ -654,13 +762,16 @@ export default function App() {
                   }
                   nativeImageRequest.current={
                     villageId,key,started,downloadedAt:Date.now(),
+                    pose:Number.isFinite(pose)?pose:null,
                   };
+                  // The new window is mounted at near-zero opacity until its own
+                  // native frame is confirmed, so the overview stays visible.
+                  detailRenderedRef.current=false;
                   setDetailRendered(false);
                   setDetailWindow({
                     id:villageId,window:next,
                     baseUri:baseOutput.uri,karamUri:karamOutput?.uri??null,
                   });
-                  setDetailCovered(true);
                 }catch{
                   // Keep previously rendered village overview on any WMS,
                   // cancellation, filesystem or image validation failure.
@@ -675,7 +786,7 @@ export default function App() {
             }}
             onDidFailLoadingMap={()=>void handleMapFailure('Could not render the cadastral map.')}>
             <Camera ref={camera} initialViewState={initialCameraView}
-              minZoom={12} maxZoom={19}/>
+              minZoom={minimumZoom} maxZoom={19}/>
             {!showingSaved&&overviewWindow&&
               <ImageSource id="live-bhunaksha-overview"
                 url={apiBase+imageWindowUrl(selected!.id,overviewWindow)}

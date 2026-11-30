@@ -22,6 +22,16 @@ On web and Android, tapping a live parcel shows a centered loading card, then a 
 
 ---
 
+## Android map never shrinks to a postage stamp or a partial raster (2026-11-28)
+
+After PR #30 the owner's Uggi-1 recording still showed the map jumping, shrinking and clipping. The cause was Android remembering a detail-image coverage flag: once set, the village overview was hidden and only a fragment of the sharper image could remain on the cream background.
+
+The village now stays at least 60% of the phone width when zooming out; the pinch limit for each village comes from its own size on screen, so a small village and a large village both stay readable, and the map never jumps because that limit is not a camera movement. The sharper image is shown only while it still covers what the screen is showing; the permanent village overview returns as soon as a pinch starts, so no stretched numbers or blank cream areas are visible.
+
+The Android gesture job now also measures the rendered raster in each settled screenshot against the village footprint and fails below 98% coverage, so a postage-stamp or clipped map can no longer pass on camera telemetry alone. Physical Uggi-1 acceptance for issue #31 is still required; CI cannot substitute for the phone test.
+
+---
+
 ## Opt-in Android OpenLayers comparison (2026-11-24)
 
 The owner reports boundary lines temporarily look highlighted/thickened on pan and pinch despite acceptable download speed. The test build uses OpenLayers ImageWMS with 1.5 viewport overscan, rather than manually switching whole-village and detail MapLibre images. It uses a dedicated first-party WebView page, the same controlled village-image endpoint (EPSG:4326, bounded image sizes), existing source Karam layer and source parcel-highlight tiles. The geographic display projection is EPSG:3857, not a claim of reproducing Punjab's native coordinate convention exactly.

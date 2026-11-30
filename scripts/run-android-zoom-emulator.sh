@@ -36,3 +36,18 @@ fi
 
 node scripts/verify-android-zoom-trace.mjs \
   "$EVIDENCE/logcat.txt" "$EVIDENCE/report.json"
+TRACE_STATUS=$?
+if [ "$TRACE_STATUS" -ne 0 ]; then
+  echo "Camera trace assertions failed."
+  exit 1
+fi
+
+# Camera stability alone does not prove the visible raster: project the village
+# rectangle from the recorded camera and fail when a settled screenshot shows a
+# raster that does not cover it.
+node scripts/verify-android-map-coverage.mjs \
+  "$EVIDENCE/logcat.txt" "$EVIDENCE/screenshots" "$EVIDENCE/coverage.json"
+if [ $? -ne 0 ]; then
+  echo "Rendered map coverage check failed."
+  exit 1
+fi
