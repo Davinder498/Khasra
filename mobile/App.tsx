@@ -401,7 +401,8 @@ export default function App() {
   }
 
   /** Only a matching native full-frame event may confirm a pending base image.
-   * Confirmation is bound to the exact base file, not just its bounds key. */
+   * Confirmation is bound to the exact base file, not just its bounds key.
+   * A region change or elapsed time is never treated as a rendered frame. */
   function confirmDetailFrame():boolean {
     const entry=detailEntryRef.current;
     const request=nativeImageRequest.current;
