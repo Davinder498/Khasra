@@ -86,6 +86,88 @@ export function imageWindowCoversBounds(window: LiveImageWindow, raw: unknown, m
   return view[0]>=w+x&&view[1]>=s+y&&view[2]<=e-x&&view[3]<=n-y;
 }
 
+// MapLibre scales a world at 512 px per tile; the device trace of the Android
+// map confirms it (a 392.73 dp viewport at MapLibre zoom 12.65 spans 0.04296°
+// only with 512). A 256 assumption lifted the floor above the fit zoom and
+// clamped the camera, which clipped the village on both sides.
+const tilePixels = 512;
+const zoomFloor = 12;
+const zoomCeiling = 19;
+/** The village must never shrink below this share of the device width. */
+export const minVillageViewportFraction = 0.6;
+
+export interface ViewportPadding {
+  top?: number;
+  right?: number;
+  bottom?: number;
+  left?: number;
+}
+
+function padValue(padding: number | ViewportPadding, side: keyof ViewportPadding): number {
+  const value = typeof padding === 'number' ? padding : padding[side] ?? 0;
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/** Smallest zoom at which the village still fills a useful part of the screen.
+ * Derived from the Web Mercator scale at the village latitude so small and
+ * large villages, and narrow or wide screens, all keep a readable map.
+ * `padding` only caps the target: the 60% target is measured against the full
+ * viewport, but never against space hidden behind the map chrome. */
+export function fitZoomForBounds(
+  rawViewport: unknown,
+  viewportWidthPx: number,
+  viewportHeightPx: number,
+  padding: number | ViewportPadding = 0,
+): number {
+  const viewport = sensibleBounds(rawViewport);
+  if (!viewport) return zoomFloor;
+  const lonSpan = viewport[2] - viewport[0];
+  const mercatorSpan = Math.abs(mercatorY(viewport[3]) - mercatorY(viewport[1]));
+  const usableWidth = Math.min(
+    viewportWidthPx - padValue(padding, 'left') - padValue(padding, 'right'),
+    viewportWidthPx,
+  );
+  const usableHeight = Math.min(
+    viewportHeightPx - padValue(padding, 'top') - padValue(padding, 'bottom'),
+    viewportHeightPx,
+  );
+  const targetWidth = Math.min(minVillageViewportFraction * viewportWidthPx, usableWidth);
+  const targetHeight = Math.min(minVillageViewportFraction * viewportHeightPx, usableHeight);
+  if (!(lonSpan > 0) || !(mercatorSpan > 0) ||
+      !Number.isFinite(targetWidth) || !Number.isFinite(targetHeight) ||
+      !(targetWidth > 0) || !(targetHeight > 0)) return zoomFloor;
+  const byWidth = Math.log2(targetWidth * 360 / (lonSpan * tilePixels));
+  const byHeight = Math.log2(targetHeight * 360 / (mercatorSpan * tilePixels));
+  const zoom = Math.min(byWidth, byHeight);
+  if (!Number.isFinite(zoom)) return zoomFloor;
+  // Round up so the promised village share is never lost to truncation.
+  const rounded = Math.ceil(zoom * 100) / 100;
+  return Math.max(zoomFloor, Math.min(zoomCeiling, rounded));
+}
+
+export interface DetailCameraView {
+  detail: LiveImageWindow | null;
+  /** MapLibre has finished a native frame with this source attached. */
+  detailRendered: boolean;
+  /** Camera zoom the detail image was rendered for. */
+  detailZoom: number | null;
+  camera: unknown;
+  cameraZoom: number | null;
+  zoomTolerance?: number;
+  margin?: number;
+}
+
+/** The sharper detail raster is only visible while it covers the live camera
+ * and was built for the current zoom. Visibility is therefore derived from the
+ * camera, never cached from a download or a single region event. */
+export function detailImageVisible(view: DetailCameraView): boolean {
+  const { detail, detailRendered, detailZoom, camera, cameraZoom } = view;
+  if (!detail || !detailRendered || detailZoom === null || cameraZoom === null) return false;
+  if (!Number.isFinite(detailZoom) || !Number.isFinite(cameraZoom)) return false;
+  if (Math.abs(cameraZoom - detailZoom) > (view.zoomTolerance ?? 0.05)) return false;
+  return imageWindowCoversBounds(detail, camera, view.margin ?? 0.015);
+}
+
 /** Whole-village imagery always provides the overview. Only request a sharper
  * one-image detail after the user has zoomed substantially into the village.
  * This prevents a viewport-size image becoming a postage stamp on zoom-out. */
