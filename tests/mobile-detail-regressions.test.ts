@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { imageWindowForBounds, imageWindowKey } from '../shared/map-image';
 import {
-  detailKaramRequestKey, detailRevealMatches, detailReuseDecision,
+  detailKaramRequestKey, detailKaramReenableFileName, detailRevealMatches,
+  detailRevealReady, detailRegionAction, detailReuseDecision,
   downloadDetailKaram, type DetailImageFile,
 } from '../shared/detail-image';
 
@@ -18,10 +19,28 @@ class FakeFile implements DetailImageFile {
   }
 }
 
-function completed(file: FakeFile, size = 512): FakeFile {
+function completed<F extends DetailImageFile>(file: F, size = 512): F {
   file.exists = true;
   file.size = size;
   return file;
+}
+
+type PathState = { exists: boolean; size: number | null };
+
+/** Two handles for the same URI share one path state, like the real cache. */
+class SharedFakeFile implements DetailImageFile {
+  constructor(readonly uri: string, private readonly paths: Map<string, PathState>) {
+    if (!paths.has(uri)) paths.set(uri, { exists: false, size: null });
+  }
+  private get state() { return this.paths.get(this.uri)!; }
+  get exists() { return this.state.exists; }
+  set exists(value: boolean) { this.state.exists = value; }
+  get size() { return this.state.size; }
+  set size(value: number | null) { this.state.size = value; }
+  delete() {
+    this.state.exists = false;
+    this.state.size = null;
+  }
 }
 
 const viewA = [75.419, 31.212, 75.425, 31.219] as const;
@@ -31,6 +50,7 @@ const detailB = imageWindowForBounds([...viewB], 0.35)!;
 const keyA = imageWindowKey(detailA);
 const keyB = imageWindowKey(detailB);
 const pose = 15.4;
+const baseB = 'file:///base-b.png';
 
 function karamView(overrides: Partial<Parameters<typeof detailKaramRequestKey>[0]> = {}) {
   return {
@@ -40,8 +60,30 @@ function karamView(overrides: Partial<Parameters<typeof detailKaramRequestKey>[0
     rendered: true,
     detailId: 'village-a',
     detailKey: keyB,
+    baseUri: baseB,
     karamUri: null,
     attemptedKey: null,
+    ...overrides,
+  };
+}
+
+const karamKey = `village-a|${keyB}|${baseB}`;
+
+function revealRequest(overrides: Record<string, unknown> = {}) {
+  return {
+    villageId: 'village-a', key: keyB, baseUri: baseB, frameConfirmed: false,
+    ...overrides,
+  };
+}
+
+function revealMounted(overrides: Record<string, unknown> = {}) {
+  return { villageId: 'village-a', key: keyB, baseUri: baseB, ...overrides };
+}
+
+function regionView(overrides: Record<string, unknown> = {}) {
+  return {
+    detail: detailB, view: viewB, detailRendered: false,
+    detailZoom: pose, cameraZoom: pose, pendingRevealKey: keyB,
     ...overrides,
   };
 }
@@ -53,20 +95,21 @@ describe('Karam re-enable at a stationary detail view', () => {
     // Overlay availability is not known yet.
     expect(detailKaramRequestKey(karamView({ overlayAvailable: false }))).toBeNull();
     // Now the user enables Karam with availability known.
-    expect(detailKaramRequestKey(karamView())).toBe(`village-a|${keyB}`);
+    expect(detailKaramRequestKey(karamView())).toBe(karamKey);
   });
 
   it('does not request labels for saved maps or without a mounted detail', () => {
     expect(detailKaramRequestKey(karamView({ savedMap: true }))).toBeNull();
     expect(detailKaramRequestKey(karamView({ detailId: null }))).toBeNull();
     expect(detailKaramRequestKey(karamView({ detailKey: null }))).toBeNull();
+    expect(detailKaramRequestKey(karamView({ baseUri: null }))).toBeNull();
     expect(detailKaramRequestKey(karamView({ rendered: false }))).toBeNull();
     expect(detailKaramRequestKey(karamView({ karamUri: 'file:///local-karam.png' }))).toBeNull();
   });
 
   it('makes one request per window and never auto-retries after a failure', () => {
     const first = detailKaramRequestKey(karamView());
-    expect(first).toBe(`village-a|${keyB}`);
+    expect(first).toBe(karamKey);
     // The effect records the attempt before downloading. A failure leaves the
     // record in place, so repeated effect evaluations cannot start a loop.
     const attempted = first!;
@@ -76,11 +119,17 @@ describe('Karam re-enable at a stationary detail view', () => {
   });
 
   it('allows an explicit retry after Karam is turned off and on again', () => {
-    const attempted = `village-a|${keyB}`;
+    const attempted = karamKey;
     // The production reset effect clears the attempt when showKaram is false.
     const resetAttempt = null;
     expect(detailKaramRequestKey(karamView({ showKaram: false, attemptedKey: attempted }))).toBeNull();
-    expect(detailKaramRequestKey(karamView({ attemptedKey: resetAttempt }))).toBe(`village-a|${keyB}`);
+    expect(detailKaramRequestKey(karamView({ attemptedKey: resetAttempt }))).toBe(karamKey);
+  });
+
+  it('treats a newer base with the same bounds as a new label attempt', () => {
+    const newer = 'file:///base-b-new.png';
+    expect(detailKaramRequestKey(karamView({ baseUri: newer })))
+      .toBe(`village-a|${keyB}|${newer}`);
   });
 
   it('attaches a downloaded local label file and leaves the base untouched', async () => {
@@ -158,6 +207,85 @@ describe('Karam re-enable at a stationary detail view', () => {
     expect(onKaram).not.toHaveBeenCalled();
     expect(karam.deleted).toBe(true);
   });
+
+  it('gives every label-only attempt its own local destination', () => {
+    const first = detailKaramReenableFileName('village-a', keyB, 1);
+    const second = detailKaramReenableFileName('village-a', keyB, 2);
+    expect(first).not.toBe(second);
+  });
+
+  it('keeps the current overlay when an older attempt fails after toggle off/on', async () => {
+    const paths = new Map<string, PathState>();
+    const fileA = new SharedFakeFile(detailKaramReenableFileName('village-a', keyB, 1), paths);
+    const fileB = new SharedFakeFile(detailKaramReenableFileName('village-a', keyB, 2), paths);
+    fileA.exists = true; // partial bytes from the aborted attempt
+    const onKaram = vi.fn();
+    let rejectA!: (error: Error) => void;
+    const pendingA = new Promise<SharedFakeFile>((_, reject) => { rejectA = reject; });
+    let wanted = true;
+
+    // Request A starts.
+    const runA = downloadDetailKaram({
+      karamFile: fileA,
+      downloadKaram: () => pendingA,
+      isCurrent: () => wanted,
+      isKaramWanted: () => wanted,
+      onKaram,
+    });
+
+    // Karam is toggled off, then on again at the same view. B starts.
+    wanted = false;
+    const runB = downloadDetailKaram({
+      karamFile: fileB,
+      downloadKaram: async () => completed(fileB, 256),
+      isCurrent: () => true,
+      isKaramWanted: () => true,
+      onKaram,
+    });
+    await expect(runB).resolves.toBe('karam');
+    expect(onKaram).toHaveBeenCalledWith(fileB);
+
+    // A's late rejection only owns and deletes fileA.
+    rejectA(new Error('aborted'));
+    await expect(runA).resolves.toBe('failed');
+    expect(paths.get(fileA.uri)?.exists).toBe(false);
+    expect(paths.get(fileB.uri)?.exists).toBe(true);
+    expect(onKaram).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not let an older successful attempt replace the current overlay', async () => {
+    const paths = new Map<string, PathState>();
+    const fileA = new SharedFakeFile(detailKaramReenableFileName('village-a', keyB, 1), paths);
+    const fileB = new SharedFakeFile(detailKaramReenableFileName('village-a', keyB, 2), paths);
+    const onKaram = vi.fn();
+    let resolveA!: (file: SharedFakeFile) => void;
+    const pendingA = new Promise<SharedFakeFile>((resolve) => { resolveA = resolve; });
+    let currentA = true;
+
+    const runA = downloadDetailKaram({
+      karamFile: fileA,
+      downloadKaram: () => pendingA,
+      isCurrent: () => currentA,
+      isKaramWanted: () => true,
+      onKaram,
+    });
+    currentA = false;
+
+    const runB = downloadDetailKaram({
+      karamFile: fileB,
+      downloadKaram: async () => completed(fileB, 256),
+      isCurrent: () => true,
+      isKaramWanted: () => true,
+      onKaram,
+    });
+    await expect(runB).resolves.toBe('karam');
+
+    resolveA(completed(fileA, 256));
+    await expect(runA).resolves.toBe('stale');
+    expect(paths.get(fileA.uri)?.exists).toBe(false);
+    expect(paths.get(fileB.uri)?.exists).toBe(true);
+    expect(onKaram).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('same-zoom second pan before the new detail reveals', () => {
@@ -182,6 +310,30 @@ describe('same-zoom second pan before the new detail reveals', () => {
       detail: detailB, view: viewB, detailRendered: false,
       detailZoom: pose, cameraZoom: pose, pendingRevealKey: keyB,
     })).toBe('rearm');
+  });
+
+  it('waits for the native frame before rescheduling an interrupted reveal', () => {
+    // The download may be older than the 250 ms delay, but onRegionDidChange
+    // alone must never stand in for a full-frame event.
+    const base = regionView();
+    expect(detailRegionAction({
+      ...base, request: revealRequest(), mounted: revealMounted(),
+    })).toBe('wait-for-frame');
+    expect(detailRevealReady(revealRequest(), revealMounted())).toBe(false);
+
+    // A matching native frame confirms this exact base and permits reschedule.
+    expect(detailRegionAction({
+      ...base, request: revealRequest({ frameConfirmed: true }), mounted: revealMounted(),
+    })).toBe('reschedule');
+    expect(detailRevealReady(revealRequest({ frameConfirmed: true }), revealMounted())).toBe(true);
+  });
+
+  it('never reuses a confirmed frame from an older base with the same bounds', () => {
+    const old = revealRequest({ frameConfirmed: true, baseUri: 'file:///base-b-old.png' });
+    expect(detailRegionAction({
+      ...regionView(), request: old, mounted: revealMounted(),
+    })).toBe('request');
+    expect(detailRevealReady(old, revealMounted())).toBe(false);
   });
 
   it('does not treat an unrendered detail as ready when no reveal is pending', () => {
@@ -268,7 +420,10 @@ describe('production wiring', () => {
   it('uses the production Karam re-enable decision and label-only loader', () => {
     expect(source).toContain('detailKaramRequestKey(');
     expect(source).toContain('downloadDetailKaram(');
-    expect(source).toContain('karam-reenable.png');
+    expect(source).toContain('detailKaramReenableFileName(');
+    expect(source).toContain('karamAttemptSeq');
+    expect(source).toContain('detailKaramActive.current===controller');
+    expect(source).toContain('detailEntryRef.current?.baseUri===baseUri');
     expect(source).toContain('reused_detail:true');
     expect(source).toContain('savedMap:showingSaved');
   });
@@ -285,9 +440,12 @@ describe('production wiring', () => {
     expect(effect).not.toContain('imageWindowUrl(villageId,next');
   });
 
-  it('uses the production camera reuse decision and re-arms the reveal', () => {
-    expect(source).toContain('detailReuseDecision(');
-    expect(source).toContain("if(reuse==='rearm'){armDetailReveal();return;}");
+  it('uses the production camera decision and native-frame confirmation', () => {
+    expect(source).toContain('detailRegionAction(');
+    expect(source).toContain('confirmDetailFrame()');
+    expect(source).toContain('detailRevealReady(');
+    expect(source).toContain("if(action==='reuse'||action==='wait-for-frame')return;");
+    expect(source).toContain("if(action==='reschedule'){armDetailReveal();return;}");
     expect(source).toContain('detailRevealMatches(');
   });
 

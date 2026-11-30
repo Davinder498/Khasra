@@ -99,17 +99,28 @@ export interface DetailKaramRequestView {
   rendered: boolean;
   detailId: string | null;
   detailKey: string | null;
+  baseUri: string | null;
   karamUri: string | null;
   attemptedKey: string | null;
 }
 
-/** One request key per mounted detail window and enable cycle. A failed
- * attempt stays recorded, so the effect cannot retry in a loop. */
+/** One request key per mounted base image and enable cycle. A failed attempt
+ * stays recorded, so the effect cannot retry in a loop. */
 export function detailKaramRequestKey(view: DetailKaramRequestView): string | null {
   if (!view.showKaram || !view.overlayAvailable || view.savedMap || !view.rendered) return null;
-  if (!view.detailId || !view.detailKey || view.karamUri) return null;
-  const key = view.detailId + '|' + view.detailKey;
+  if (!view.detailId || !view.detailKey || !view.baseUri || view.karamUri) return null;
+  const key = view.detailId + '|' + view.detailKey + '|' + view.baseUri;
   return key === view.attemptedKey ? null : key;
+}
+
+/** Every label-only attempt owns a distinct local destination, so a late
+ * failure from an older attempt can never delete the current overlay file. */
+export function detailKaramReenableFileName(
+  villageId: string,
+  key: string,
+  attempt: number,
+): string {
+  return villageId + '-' + key + '-' + attempt + '-karam-reenable.png';
 }
 
 export interface DetailReuseView {
@@ -129,6 +140,15 @@ export interface DetailRevealIdentity {
   key: string;
 }
 
+export interface DetailRevealRequest extends DetailRevealIdentity {
+  baseUri: string;
+  frameConfirmed: boolean;
+}
+
+export interface DetailRevealMounted extends DetailRevealIdentity {
+  baseUri: string;
+}
+
 /** A pending native frame may only reveal the detail window it was downloaded
  * for. A stale frame after a village or window change must stay hidden. */
 export function detailRevealMatches(
@@ -137,6 +157,35 @@ export function detailRevealMatches(
 ): boolean {
   return Boolean(request && mounted &&
     request.villageId === mounted.villageId && request.key === mounted.key);
+}
+
+/** Reveal requires both a matching window and a full-frame confirmation for
+ * this exact base file. Elapsed time alone is never enough. */
+export function detailRevealReady(
+  request: DetailRevealRequest | null,
+  mounted: DetailRevealMounted | null,
+): boolean {
+  return Boolean(request && mounted && request.frameConfirmed &&
+    request.baseUri === mounted.baseUri && detailRevealMatches(request, mounted));
+}
+
+export interface DetailRegionView extends DetailReuseView {
+  request: DetailRevealRequest | null;
+  mounted: DetailRevealMounted | null;
+}
+
+export type DetailRegionAction = 'reuse' | 'reschedule' | 'wait-for-frame' | 'request';
+
+/** The region handler may reuse a rendered window, reschedule a confirmed
+ * pending reveal, wait for the native frame, or request a new image. */
+export function detailRegionAction(input: DetailRegionView): DetailRegionAction {
+  const reuse = detailReuseDecision(input);
+  if (reuse === 'rendered') return 'reuse';
+  if (reuse !== 'rearm') return 'request';
+  const { request, mounted } = input;
+  if (!request || !mounted || !detailRevealMatches(request, mounted)) return 'request';
+  if (request.baseUri !== mounted.baseUri) return 'request';
+  return request.frameConfirmed ? 'reschedule' : 'wait-for-frame';
 }
 
 /** A mounted detail window that still covers the camera at its own zoom is
