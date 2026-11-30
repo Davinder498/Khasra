@@ -1,3 +1,5 @@
+import { imageWindowKey, sensibleBounds, windowContainsEnough, type LiveImageWindow } from './map-image';
+
 /** The subset of expo-file-system's File used by the detail download. */
 export interface DetailImageFile {
   uri: string;
@@ -56,15 +58,97 @@ export async function downloadDetailImage<F extends DetailImageFile>(
   if (!isCurrent()) { discard(base); return 'stale'; }
   onBase(base);
   if (!karamFile || !downloadKaram || !isKaramWanted()) return 'base';
+  const outcome = await downloadDetailKaram({
+    karamFile, downloadKaram, isCurrent, isKaramWanted, onKaram,
+  });
+  return outcome === 'karam' ? 'base-and-karam' : 'base';
+}
+
+export interface DetailKaramDownloadOptions<F extends DetailImageFile> {
+  karamFile: F;
+  downloadKaram: (file: F) => Promise<F>;
+  isCurrent: () => boolean;
+  isKaramWanted: () => boolean;
+  onKaram: (file: F) => void;
+}
+
+export type DetailKaramDownloadResult = 'karam' | 'failed' | 'stale';
+
+/** Download only the optional labels for an already mounted detail window.
+ * The base image is never touched, and a stale or failed result is discarded. */
+export async function downloadDetailKaram<F extends DetailImageFile>(
+  options: DetailKaramDownloadOptions<F>,
+): Promise<DetailKaramDownloadResult> {
+  const { karamFile, downloadKaram, isCurrent, isKaramWanted, onKaram } = options;
   try {
     const karam = await downloadKaram(karamFile);
     if (!completeDetailImage(karam)) throw new Error('Incomplete Karam labels.');
-    if (!isCurrent() || !isKaramWanted()) { discard(karam); return 'base'; }
+    if (!isCurrent() || !isKaramWanted()) { discard(karam); return 'stale'; }
     onKaram(karam);
-    return 'base-and-karam';
+    return 'karam';
   } catch {
-    // The optional layer is allowed to fail without touching the base image.
     discard(karamFile);
-    return 'base';
+    return 'failed';
   }
+}
+
+export interface DetailKaramRequestView {
+  showKaram: boolean;
+  overlayAvailable: boolean;
+  savedMap: boolean;
+  rendered: boolean;
+  detailId: string | null;
+  detailKey: string | null;
+  karamUri: string | null;
+  attemptedKey: string | null;
+}
+
+/** One request key per mounted detail window and enable cycle. A failed
+ * attempt stays recorded, so the effect cannot retry in a loop. */
+export function detailKaramRequestKey(view: DetailKaramRequestView): string | null {
+  if (!view.showKaram || !view.overlayAvailable || view.savedMap || !view.rendered) return null;
+  if (!view.detailId || !view.detailKey || view.karamUri) return null;
+  const key = view.detailId + '|' + view.detailKey;
+  return key === view.attemptedKey ? null : key;
+}
+
+export interface DetailReuseView {
+  detail: LiveImageWindow | null;
+  view: unknown;
+  detailRendered: boolean;
+  detailZoom: number | null;
+  cameraZoom: number | null;
+  pendingRevealKey: string | null;
+  zoomTolerance?: number;
+}
+
+export type DetailReuseDecision = 'rendered' | 'rearm' | 'new';
+
+export interface DetailRevealIdentity {
+  villageId: string;
+  key: string;
+}
+
+/** A pending native frame may only reveal the detail window it was downloaded
+ * for. A stale frame after a village or window change must stay hidden. */
+export function detailRevealMatches(
+  request: DetailRevealIdentity | null,
+  mounted: DetailRevealIdentity | null,
+): boolean {
+  return Boolean(request && mounted &&
+    request.villageId === mounted.villageId && request.key === mounted.key);
+}
+
+/** A mounted detail window that still covers the camera at its own zoom is
+ * reusable. If its native reveal was interrupted, re-arm that reveal rather
+ * than treating a not-yet-rendered raster as ready. */
+export function detailReuseDecision(input: DetailReuseView): DetailReuseDecision {
+  const { detail, detailRendered, detailZoom, cameraZoom, pendingRevealKey } = input;
+  const visible = sensibleBounds(input.view);
+  if (!detail || !visible || !windowContainsEnough(detail, visible)) return 'new';
+  if (detailZoom === null || cameraZoom === null) return 'new';
+  if (Math.abs(cameraZoom - detailZoom) > (input.zoomTolerance ?? 0.05)) return 'new';
+  if (detailRendered) return 'rendered';
+  if (pendingRevealKey === imageWindowKey(detail)) return 'rearm';
+  return 'new';
 }
