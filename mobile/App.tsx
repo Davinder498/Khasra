@@ -19,7 +19,8 @@ import { matchingOwners, ownerQueryLimit } from '../shared/owner-search';
 import { fieldStorage } from './my-field-storage';
 import { cadastralRasterPaint } from '../shared/raster-paint';
 import { searchSavedKhasra, findSavedParcelAt, type SavedMapFeature } from '../shared/saved-map';
-import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, windowContainsEnough, shouldRefreshImageForCameraChange, imageWindowCoversBounds, needsDetailImage, detailImageAllowed, imageWindowKey, fitZoomForBounds, detailImageVisible, type LiveImageWindow } from '../shared/map-image';
+import { imageCorners, imageWindowForBounds, imageWindowUrl, sensibleBounds, shouldRefreshImageForCameraChange, imageWindowCoversBounds, needsDetailImage, detailImageAllowed, imageWindowKey, fitZoomForBounds, detailImageVisible, type LiveImageWindow } from '../shared/map-image';
+import { downloadDetailImage, downloadDetailKaram, detailKaramRequestKey, detailKaramReenableFileName, detailRevealMatches, detailRevealReady, detailRegionAction } from '../shared/detail-image';
 
 const wordmark = require('../shared/art/khasra.png');
 const homeIcons = {
@@ -57,7 +58,7 @@ export default function App() {
   const pilotFitSeq=useRef(0);
   const cameraRefreshTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const imageRequestGeneration=useRef(0);
-  const nativeImageRequest=useRef<{villageId:string;key:string;started:number;downloadedAt?:number;pose:number|null}|null>(null);
+  const nativeImageRequest=useRef<{villageId:string;key:string;baseUri:string;frameConfirmed:boolean;started:number;downloadedAt?:number;pose:number|null}|null>(null);
   const imageDownloadController=useRef<AbortController|null>(null);
   const imageRevealTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const cachedImageFiles=useRef<File[]>([]);
@@ -75,6 +76,12 @@ export default function App() {
   const cameraZoom=useRef<number|null>(null);
   const detailZoom=useRef<number|null>(null);
   const detailWindowRef=useRef<{id:string;window:LiveImageWindow}|null>(null);
+  const detailEntryRef=useRef<{id:string;window:LiveImageWindow;baseUri:string;karamUri:string|null}|null>(null);
+  // A failed label attempt is remembered for this window so the re-enable
+  // effect cannot retry in a loop. Toggling Karam off clears it.
+  const detailKaramAttempt=useRef<string|null>(null);
+  const karamAttemptSeq=useRef(0);
+  const detailKaramActive=useRef<AbortController|null>(null);
   const detailRenderedRef=useRef(false);
   const detailShownRef=useRef(false);
   const gestureActive=useRef(false);
@@ -94,6 +101,9 @@ export default function App() {
   const backupController=useRef<AbortController|null>(null);
   const lookupController=useRef<AbortController|null>(null);
   const karamController=useRef<AbortController|null>(null);
+  // The label toggle is read from the async download, not from the closure
+  // captured when the request started.
+  const showKaramRef=useRef(true);
   const [screen,setScreen]=useState<Screen>('home');
   const [selected,setSelected]=useState<FieldVillage|null>(null);
   const [ownerVillage,setOwnerVillage]=useState<FieldVillage|null>(null);
@@ -104,6 +114,7 @@ export default function App() {
   const [mapError,setMapError]=useState('');
   const [rendered,setRendered]=useState(false);
   const [showKaram,setShowKaram]=useState(true);
+  showKaramRef.current=showKaram;
   const [lazyKaramPath,setLazyKaramPath]=useState<string|null>(null);
   const [mapMode,setMapMode]=useState<'live'|'saved'>('live');
   const [savedMap,setSavedMap]=useState<SavedVillageMap|null>(null);
@@ -137,7 +148,9 @@ export default function App() {
     [current?.village.id,current?.bounds]);
   const selectedDetailEntry=detailWindow?.id===current?.village.id?detailWindow:null;
   const selectedDetail=selectedDetailEntry?.window??null;
+  const selectedDetailKey=selectedDetail?imageWindowKey(selectedDetail):null;
   detailWindowRef.current=selectedDetailEntry?{id:selectedDetailEntry.id,window:selectedDetailEntry.window}:null;
+  detailEntryRef.current=selectedDetailEntry;
   detailRenderedRef.current=detailRendered;
   // Visibility is recomputed from the live camera, so a detail raster can never
   // stay on screen after the viewport has moved outside its geographic extent.
@@ -264,6 +277,75 @@ export default function App() {
     return()=>controller.abort();
   },[screen,selected?.id,current?.available,rendered,showingSaved,karamPath]);
 
+  // Turning Karam off is an explicit reset. A later enable may retry the same
+  // window, but a failed attempt never retries by itself.
+  useEffect(()=>{
+    if(!showKaram)detailKaramAttempt.current=null;
+  },[showKaram]);
+
+  // Enabling Karam while a detail window is already mounted fetches one local
+  // label image for that exact window. It never re-downloads the base and it
+  // never falls back to a second remote URL.
+  useEffect(()=>{
+    const key=detailKaramRequestKey({
+      showKaram,overlayAvailable:Boolean(lengthTiles),savedMap:showingSaved,rendered,
+      detailId:selectedDetailEntry?.id??null,detailKey:selectedDetailKey,
+      baseUri:selectedDetailEntry?.baseUri??null,
+      karamUri:selectedDetailEntry?.karamUri??null,
+      attemptedKey:detailKaramAttempt.current,
+    });
+    if(!key||!selectedDetailEntry||selectedDetailKey===null||screen!=='map'||!selected)return;
+    const villageId=selectedDetailEntry.id;
+    const window=selectedDetailEntry.window;
+    const baseUri=selectedDetailEntry.baseUri;
+    const started=Date.now();
+    const attempt=++karamAttemptSeq.current;
+    const controller=new AbortController();
+    let file:File|null=null;
+    try{
+      const folder=new Directory(Paths.cache,'khasra-live-wms');
+      folder.create({idempotent:true,intermediates:true});
+      file=new File(folder,detailKaramReenableFileName(villageId,selectedDetailKey,attempt));
+    }catch{return;}
+    const karamFile=file;
+    detailKaramAttempt.current=key;
+    detailKaramActive.current=controller;
+    void downloadDetailKaram({
+      karamFile,
+      downloadKaram:f=>File.downloadFileAsync(
+        apiBase+imageWindowUrl(villageId,window,true),f,
+        {signal:controller.signal}),
+      // Validity is bound to this attempt, the live toggle and the exact base
+      // file. A pan inside the same base keeps the labels aligned.
+      isCurrent:()=>detailKaramActive.current===controller&&!controller.signal.aborted&&
+        chosenId.current===villageId&&
+        detailEntryRef.current?.id===villageId&&
+        detailEntryRef.current?.baseUri===baseUri&&
+        imageWindowKey(detailEntryRef.current.window)===selectedDetailKey,
+      isKaramWanted:()=>showKaramRef.current,
+      onKaram:file=>{
+        const mounted=detailEntryRef.current;
+        if(!mounted||mounted.id!==villageId||mounted.baseUri!==baseUri||
+           imageWindowKey(mounted.window)!==selectedDetailKey){
+          try{file.delete();}catch{/* This attempt no longer owns the view. */}
+          return;
+        }
+        traceZoom({type:'karam_downloaded',window:selectedDetailKey,
+          elapsed_ms:Date.now()-started,reused_detail:true});
+        cachedImageFiles.current.push(file);
+        setDetailWindow(current=>current&&current.id===villageId&&
+          current.baseUri===baseUri&&imageWindowKey(current.window)===selectedDetailKey
+          ?{...current,karamUri:file.uri}:current);
+      },
+    });
+    return ()=>{
+      if(detailKaramActive.current===controller)detailKaramActive.current=null;
+      controller.abort();
+    };
+  },[screen,selected?.id,showingSaved,showKaram,Boolean(lengthTiles),rendered,
+    selectedDetailEntry?.id,selectedDetailKey,selectedDetailEntry?.baseUri,
+    selectedDetailEntry?.karamUri]);
+
   // Opt-in gesture evidence only: the village rectangle the emulator test
   // projects into screenshot pixels. No parcel or ownership data is logged.
   useEffect(()=>{
@@ -316,6 +398,78 @@ export default function App() {
       detailRendered:detailRenderedRef.current,
       detailZoom:detailZoom.current,camera:raw,cameraZoom:cameraZoom.current,
     });
+  }
+
+  /** Only a matching native full-frame event may confirm a pending base image.
+   * Confirmation is bound to the exact base file, not just its bounds key.
+   * A region change or elapsed time is never treated as a rendered frame. */
+  function confirmDetailFrame():boolean {
+    const entry=detailEntryRef.current;
+    const request=nativeImageRequest.current;
+    if(!entry||!request||detailRenderedRef.current)return false;
+    const key=imageWindowKey(entry.window);
+    if(!detailRevealMatches(
+      {villageId:request.villageId,key:request.key},
+      {villageId:entry.id,key},
+    ))return false;
+    if(request.baseUri!==entry.baseUri)return false;
+    request.frameConfirmed=true;
+    return armDetailReveal();
+  }
+
+  /** Schedule the existing 250 ms reveal for a confirmed mounted detail.
+   * Safe to call again after a same-window pan: it requires a native-frame
+   * confirmation for this exact base file and re-checks coverage at reveal. */
+  function armDetailReveal():boolean {
+    const entry=detailEntryRef.current;
+    const request=nativeImageRequest.current;
+    if(!entry||!request?.downloadedAt||detailRenderedRef.current)return false;
+    const key=imageWindowKey(entry.window);
+    if(!detailRevealReady(
+      {villageId:request.villageId,key:request.key,baseUri:request.baseUri,
+       frameConfirmed:request.frameConfirmed},
+      {villageId:entry.id,key,baseUri:entry.baseUri},
+    ))return false;
+    const villageId=entry.id;
+    const reveal=()=>{
+      if(nativeImageRequest.current!==request)return;
+      const mounted=detailEntryRef.current;
+      if(!mounted||!detailRevealReady(
+        {villageId:request.villageId,key:request.key,baseUri:request.baseUri,
+         frameConfirmed:request.frameConfirmed},
+        {villageId:mounted.id,key:imageWindowKey(mounted.window),baseUri:mounted.baseUri},
+      ))return;
+      // Re-check coverage against the live camera immediately before revealing:
+      // the finger may have moved again while the local PNG decoded.
+      detailZoom.current=request.pose??cameraZoom.current;
+      detailRenderedRef.current=true;
+      const covered=detailImageVisible({
+        detail:mounted.window,detailRendered:true,detailZoom:detailZoom.current,
+        camera:cameraBounds.current,cameraZoom:cameraZoom.current,
+      });
+      traceZoom({type:'detail_native_rendered',window:key,
+        elapsed_ms:Date.now()-request.started,
+        bounds:cameraBounds.current,
+        detail_window:mounted.window.bounds??null,
+        zoom:cameraZoom.current,detail_zoom:detailZoom.current,
+        coverage:covered});
+      nativeImageRequest.current=null;
+      setDetailRendered(true);
+      reportDetailVisibility();
+      while(cachedImageFiles.current.length>8){
+        const old=cachedImageFiles.current.shift()!;
+        if(old.uri!==mounted.baseUri&&old.uri!==mounted.karamUri)
+          try{old.delete();}catch{/* Temporary file is managed by the OS. */}
+      }
+    };
+    const remaining=Math.max(0,250-(Date.now()-request.downloadedAt));
+    if(remaining){
+      if(imageRevealTimer.current!==null)clearTimeout(imageRevealTimer.current);
+      imageRevealTimer.current=setTimeout(()=>{
+        imageRevealTimer.current=null;reveal();
+      },remaining);
+    }else reveal();
+    return true;
   }
 
   function noteCamera(event:{bounds?:unknown;zoom?:number}|undefined):Bounds|null {
@@ -604,50 +758,7 @@ export default function App() {
               // MapLibre's full-map event may only run for the initial map.
               // Newly attached ImageSources render additional native frames.
               // Wait for a fully rendered frame before switching imagery.
-              if(selectedDetail&&!detailRendered){
-                const key=imageWindowKey(selectedDetail);
-                const request=nativeImageRequest.current;
-                if(!request||request.villageId!==selected?.id||
-                   request.key!==key||!request.downloadedAt)return;
-                // A "fully rendered" event can arrive before MapLibre has
-                // attached a new ImageSource. This was visible as a blank map
-                // in PR #34's first emulator screenshot. The PNG is now a
-                // *complete local file*, and we allow its native decode to
-                // finish before hiding the permanent village overview.
-                const reveal=()=>{
-                  if(nativeImageRequest.current!==request)return;
-                  // Re-check coverage against the live camera immediately
-                  // before revealing: the finger may have moved again while
-                  // the local PNG decoded.
-                  detailZoom.current=request.pose??cameraZoom.current;
-                  detailRenderedRef.current=true;
-                  const covered=detailImageVisible({
-                    detail:selectedDetail,detailRendered:true,detailZoom:detailZoom.current,
-                    camera:cameraBounds.current,cameraZoom:cameraZoom.current,
-                  });
-                  traceZoom({type:'detail_native_rendered',window:key,
-                    elapsed_ms:Date.now()-request.started,
-                    bounds:cameraBounds.current,
-                    detail_window:selectedDetail?.bounds??null,
-                    zoom:cameraZoom.current,detail_zoom:detailZoom.current,
-                    coverage:covered});
-                  nativeImageRequest.current=null;
-                  setDetailRendered(true);
-                  reportDetailVisibility();
-                  while(cachedImageFiles.current.length>8){
-                    const old=cachedImageFiles.current.shift()!;
-                    if(old.uri!==selectedDetailEntry?.baseUri&&old.uri!==selectedDetailEntry?.karamUri)
-                      try{old.delete();}catch{/* Temporary file is managed by the OS. */}
-                  }
-                };
-                const remaining=Math.max(0,250-(Date.now()-request.downloadedAt));
-                if(remaining){
-                  if(imageRevealTimer.current!==null)clearTimeout(imageRevealTimer.current);
-                  imageRevealTimer.current=setTimeout(()=>{
-                    imageRevealTimer.current=null;reveal();
-                  },remaining);
-                }else reveal();
-              }
+              if(selectedDetail&&!detailRendered)confirmDetailFrame();
             }}
             onRegionWillChange={e=>{
               if(!e.nativeEvent.userInteraction)return;
@@ -663,7 +774,14 @@ export default function App() {
               imageDownloadController.current=null;
               if(imageRevealTimer.current!==null)clearTimeout(imageRevealTimer.current);
               imageRevealTimer.current=null;
-              nativeImageRequest.current=null;
+              // A pending reveal for the currently mounted window survives the
+              // gesture. onRegionDidChange re-arms it when that window still
+              // covers the view; a request for any other window is dropped.
+              const pending=nativeImageRequest.current;
+              const mounted=detailEntryRef.current;
+              if(!pending||!mounted||pending.villageId!==mounted.id||
+                 pending.baseUri!==mounted.baseUri||
+                 pending.key!==imageWindowKey(mounted.window))nativeImageRequest.current=null;
               imageRequestGeneration.current++;
             }}
             onRegionIsChanging={e=>{
@@ -697,11 +815,27 @@ export default function App() {
               // Zoomed out past the sharper image: the overview already fills
               // the map, so never let a small rectangle float on blank canvas.
               if(!needsDetailImage(current.bounds,visible))return;
-              // The mounted image still covers this view at its own scale, so
-              // it stays sharp without another download.
-              if(selectedDetail&&windowContainsEnough(selectedDetail,visible)&&
-                 detailZoom.current!==null&&cameraZoom.current!==null&&
-                 Math.abs(cameraZoom.current-detailZoom.current)<=.05)return;
+              // The mounted image still covers this view at its own scale.
+              // Reuse only a rendered window; a pending reveal is rescheduled
+              // only after its own native frame confirmed, otherwise wait.
+              const request=nativeImageRequest.current;
+              const mounted=detailEntryRef.current;
+              const action=detailRegionAction({
+                detail:mounted?.window??null,view:visible,
+                detailRendered:detailRenderedRef.current,
+                detailZoom:detailZoom.current,cameraZoom:cameraZoom.current,
+                pendingRevealKey:request?.key??null,
+                request:request?{
+                  villageId:request.villageId,key:request.key,
+                  baseUri:request.baseUri,frameConfirmed:request.frameConfirmed,
+                }:null,
+                mounted:mounted?{
+                  villageId:mounted.id,key:imageWindowKey(mounted.window),
+                  baseUri:mounted.baseUri,
+                }:null,
+              });
+              if(action==='reuse'||action==='wait-for-frame')return;
+              if(action==='reschedule'){armDetailReveal();return;}
               const pose=cameraZoom.current;
               const next=imageWindowForBounds(visible,.35);
               if(!next||!detailImageAllowed(next,current.bounds)||
@@ -729,48 +863,62 @@ export default function App() {
                   base=new File(folder,villageId+'-'+key+'-'+generation+'-base.png');
                   if(showKaram&&lengthTiles)
                     karam=new File(folder,villageId+'-'+key+'-'+generation+'-karam.png');
-                  const results=await Promise.all([
-                    File.downloadFileAsync(apiBase+imageWindowUrl(villageId,next),
-                      base,{signal:downloadController.signal}),
-                    ...(karam?[File.downloadFileAsync(
-                      apiBase+imageWindowUrl(villageId,next,true),
-                      karam,{signal:downloadController.signal})]:[]),
-                  ]);
-                  if(downloadController.signal.aborted||
-                    chosenId.current!==villageId||imageRequestGeneration.current!==generation){
-                    for(const file of results)try{file.delete();}catch{}
-                    return;
-                  }
-                  if(results.some(file=>!file.exists||file.size===null||
-                     file.size<24||file.size>2_000_000))
-                    throw new Error('Incomplete cadastral image.');
-                  traceZoom({type:'image_downloaded',window:key,
-                    elapsed_ms:Date.now()-started});
-                  const baseOutput=results[0]!;
-                  const karamOutput=results[1]??null;
-                  cachedImageFiles.current.push(...results);
+                  const baseFile=base,karamFile=karam;
                   // Bound storage even if MapLibre never reports another fully
                   // rendered frame (for example during a source outage).
-                  const keep=new Set([
-                    detailWindow?.baseUri,detailWindow?.karamUri,
-                    baseOutput.uri,karamOutput?.uri,
-                  ]);
-                  const removeCount=Math.max(0,cachedImageFiles.current.length-10);
-                  for(const old of cachedImageFiles.current.splice(0,removeCount)){
-                    if(keep.has(old.uri))cachedImageFiles.current.push(old);
-                    else try{old.delete();}catch{/* OS cache can be evicted. */}
-                  }
-                  nativeImageRequest.current={
-                    villageId,key,started,downloadedAt:Date.now(),
-                    pose:Number.isFinite(pose)?pose:null,
+                  const trim=(keep:Set<string|null|undefined>)=>{
+                    const removeCount=Math.max(0,cachedImageFiles.current.length-10);
+                    for(const old of cachedImageFiles.current.splice(0,removeCount)){
+                      if(keep.has(old.uri))cachedImageFiles.current.push(old);
+                      else try{old.delete();}catch{/* OS cache can be evicted. */}
+                    }
                   };
-                  // The new window is mounted at near-zero opacity until its own
-                  // native frame is confirmed, so the overview stays visible.
-                  detailRenderedRef.current=false;
-                  setDetailRendered(false);
-                  setDetailWindow({
-                    id:villageId,window:next,
-                    baseUri:baseOutput.uri,karamUri:karamOutput?.uri??null,
+                  await downloadDetailImage({
+                    baseFile,
+                    karamFile,
+                    downloadBase:file=>File.downloadFileAsync(
+                      apiBase+imageWindowUrl(villageId,next),file,
+                      {signal:downloadController.signal}),
+                    downloadKaram:karamFile?file=>{
+                      // Record the attempt when the optional download actually
+                      // starts, so a later failure cannot trigger a retry loop.
+                      detailKaramAttempt.current=villageId+'|'+key+'|'+(baseFile?.uri??'');
+                      return File.downloadFileAsync(
+                        apiBase+imageWindowUrl(villageId,next,true),file,
+                        {signal:downloadController.signal});
+                    }:null,
+                    isCurrent:()=>!downloadController.signal.aborted&&
+                      chosenId.current===villageId&&
+                      imageRequestGeneration.current===generation,
+                    isKaramWanted:()=>showKaramRef.current,
+                    onBase:file=>{
+                      traceZoom({type:'image_downloaded',window:key,
+                        elapsed_ms:Date.now()-started,karam_pending:Boolean(karamFile)});
+                      cachedImageFiles.current.push(file);
+                      trim(new Set([detailWindow?.baseUri,detailWindow?.karamUri,file.uri]));
+                      nativeImageRequest.current={
+                        villageId,key,baseUri:file.uri,frameConfirmed:false,
+                        started,downloadedAt:Date.now(),
+                        pose:Number.isFinite(pose)?pose:null,
+                      };
+                      // The new window is mounted at near-zero opacity until its own
+                      // native frame is confirmed, so the overview stays visible.
+                      detailRenderedRef.current=false;
+                      setDetailRendered(false);
+                      setDetailWindow({
+                        id:villageId,window:next,baseUri:file.uri,karamUri:null,
+                      });
+                    },
+                    onKaram:file=>{
+                      traceZoom({type:'karam_downloaded',window:key,
+                        elapsed_ms:Date.now()-started});
+                      cachedImageFiles.current.push(file);
+                      trim(new Set([detailWindow?.baseUri,detailWindow?.karamUri,
+                        baseFile?.uri,file.uri]));
+                      setDetailWindow(current=>current&&current.id===villageId&&
+                        current.baseUri===baseFile?.uri&&imageWindowKey(current.window)===key
+                        ?{...current,karamUri:file.uri}:current);
+                    },
                   });
                 }catch{
                   // Keep previously rendered village overview on any WMS,
@@ -810,11 +958,10 @@ export default function App() {
                   type="raster" source={'live-bhunaksha-detail-'+imageWindowKey(selectedDetail)}
                   paint={cadastralRasterPaint(showDetail?1:.001)}/>
               </ImageSource>}
-            {!showingSaved&&selectedDetail&&lengthTiles&&
+            {!showingSaved&&selectedDetail&&selectedDetailEntry?.karamUri&&lengthTiles&&
               <ImageSource key={'live-karam-detail-'+imageWindowKey(selectedDetail)}
                 id={'live-karam-detail-'+imageWindowKey(selectedDetail)}
-                url={selectedDetailEntry?.karamUri ??
-                  apiBase+imageWindowUrl(selected!.id,selectedDetail,true)}
+                url={selectedDetailEntry!.karamUri}
                 coordinates={imageCorners(selectedDetail.bounds)}>
                 <Layer id={'live-karam-detail-layer-'+imageWindowKey(selectedDetail)}
                   type="raster" source={'live-karam-detail-'+imageWindowKey(selectedDetail)}
