@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Kisaan",
+    "name": "Khasra",
     "slug": "khasra",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -13,9 +13,8 @@
     "android": {
       "package": "com.khasra.mobile",
       "adaptiveIcon": {
-        "backgroundColor": "#075A37",
+        "backgroundColor": "#103e29",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": true

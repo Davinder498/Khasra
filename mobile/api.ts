@@ -1,3 +1,5 @@
+import { readApiAt } from '../shared/client-api';
+
 // Default to Khasra's deployed API for real-device development; local
 // LAN testing remains opt-in via an explicitly allowed private IPv4 host.
 // Production builds cannot be redirected to arbitrary hosts.
@@ -8,11 +10,6 @@ export const apiBase = __DEV__ && allowedDevHost
   ? devHost
   : 'https://khasra.netlify.app';
 
-export async function readApi<T>(path: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(`${apiBase}${path}`, { signal });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(body?.error || 'Khasra is temporarily unavailable.');
-  }
-  return response.json();
+export function readApi<T>(path: string, signal: AbortSignal) {
+  return readApiAt<T>(apiBase, path, signal);
 }

@@ -8,6 +8,8 @@ on:
       - 'mobile/uitest/**'
       - 'scripts/prepare-android-zoom-tests.mjs'
       - 'scripts/verify-android-zoom-trace.mjs'
+      - 'scripts/verify-android-map-coverage.mjs'
+      - 'scripts/lib/android-map-coverage.mjs'
       - 'scripts/test-android-zoom.ps1'
       - 'scripts/run-android-zoom-emulator.sh'
       - '.github/workflows/android-gesture.yml'
@@ -35,6 +37,8 @@ jobs:
       - name: Install Android app dependencies
         run: pnpm install --frozen-lockfile
         working-directory: mobile
+      - name: Install repository verification dependencies
+        run: pnpm install --frozen-lockfile
       - name: Generate a clean native Android project
         run: pnpm exec expo prebuild --platform android --clean --no-install
         working-directory: mobile

@@ -119,6 +119,10 @@ try {
 if ($LASTEXITCODE -ne 0) {
   throw 'Native zoom telemetry failed its assertions. Review android-gesture-evidence/report.json.'
 }
-Write-Host 'Native pinch gestures and camera checks passed.'
-Write-Host ('Review screenshots, logs and report: ' + $evidence)
-Write-Host 'Visual approval is still required for map coverage, unique labels and Karam alignment.'
+& node (Join-Path $root 'scripts\verify-android-map-coverage.mjs') $logPath (Join-Path $evidence 'screenshots') (Join-Path $evidence 'coverage.json')
+if ($LASTEXITCODE -ne 0) {
+  throw 'Rendered map coverage failed its assertions. Review android-gesture-evidence/coverage.json.'
+}
+Write-Host 'Native pinch gestures, camera checks and settled raster coverage passed.'
+Write-Host ('Review screenshots, logs and reports: ' + $evidence)
+Write-Host 'Visual approval is still required for unique labels and Karam alignment.'

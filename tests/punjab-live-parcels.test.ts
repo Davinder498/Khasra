@@ -3,6 +3,7 @@ import parcelSearch from '../netlify/functions/punjab-parcel-search';
 import parcelAt from '../netlify/functions/punjab-parcel-at';
 import parcelDetail from '../netlify/functions/punjab-parcel-detail';
 import parcelHighlight from '../netlify/functions/punjab-parcel-highlight';
+import {formatEstimatedMapArea} from '../shared/client-api';
 import {parseOwners,safeParcel,toNative,toGeographic,validKhasra} from '../netlify/lib/punjab-parcels';
 
 const id='565eb9e2-e822-4a13-826a-fdac55f6a2d5';
@@ -74,6 +75,10 @@ describe('Live-first Kisaan Punjab parcel adapter',()=>{
      landType:'Agricultural',fieldArea:'2 ਕਨਾਲ 4 ਮਰਲਾ'},
   ]);
   expect(parseOwners('')).toEqual([]);
+  expect(parseOwners('Owner Name:  \r\nOwner Share: 1/2')).toEqual([]);
+  expect(parseOwners('Owner Name: Test C\r\nOwner Share:  \r\nKhewat No: 8')).toEqual([
+   {fullName:'Test C',share:null,khewat:'8',landType:null,fieldArea:null},
+  ]);
   expect(safeParcel({...source,info:''},code,plotId,khasra).ownershipAvailable).toBe(false);
   expect(safeParcel(source,code,plotId,khasra).ownerShareScopeVerified).toBe(false);
   expect(JSON.stringify(safeParcel(source,code,plotId,khasra))).not.toContain('onerror');
@@ -102,6 +107,25 @@ describe('Live-first Kisaan Punjab parcel adapter',()=>{
   expect(data.bounds).toHaveLength(4);
   expect(JSON.stringify(data)).not.toContain('the_geom');
   expect(JSON.stringify(data)).not.toContain('onerror');
+ });
+ it('calculates the square-foot estimate from a matching Punjab map outline',async()=>{
+  upstream.getPlotInfo={...source, map_area: 5000,
+   the_geom: 'MULTIPOLYGON(((516980 3537160, 517080 3537160, 517080 3537210, 516980 3537210, 516980 3537160)))'};
+  const response=await parcelDetail(request('/api/punjab/parcel-detail'+prefix+'&plotId='+plotId+'&khasra=10%2F%2F21'));
+  expect(response.status).toBe(200);
+  const data=await response.json();
+  expect(data.mapAreaRaw).toBe('5000');
+  expect(data.estimatedMapAreaSqFt).toBeCloseTo(53819.552, 3);
+  expect(formatEstimatedMapArea(data.estimatedMapAreaSqFt)).toBe('53,820 sq ft');
+  expect(JSON.stringify(data)).not.toContain('the_geom');
+ });
+ it('withholds the estimate for mismatched areas or non-Punjab coordinates',()=>{
+  const localOutline='POLYGON((516980 3537160, 517080 3537160, 517080 3537210, 516980 3537210, 516980 3537160))';
+  const unknownOutline='POLYGON((0 0, 100 0, 100 50, 0 50, 0 0))';
+  expect(safeParcel({...source, the_geom: localOutline},code).estimatedMapAreaSqFt).toBeNull();
+  expect(safeParcel({...source, the_geom: unknownOutline, map_area: 5000},code).estimatedMapAreaSqFt).toBeNull();
+  expect(safeParcel({...source, the_geom: localOutline, map_area: null},code).estimatedMapAreaSqFt).toBeNull();
+  expect(formatEstimatedMapArea(undefined)).toBeNull();
  });
  it('uses live native XY plot hit to fetch details after map click',async()=>{
   const response=await parcelAt(request('/api/punjab/parcel-at'+prefix+'&lon=75.17981447&lat=31.97036220'));

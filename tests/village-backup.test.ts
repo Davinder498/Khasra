@@ -69,6 +69,7 @@ describe('closed-by-default saved cadastral map backup', () => {
     expect(response.status).toBe(200);
     const map = await response.json();
     expect(map.type).toBe('FeatureCollection');
+    expect(map.calculatedBoundaries).toBeUndefined();
     expect(map.features).toHaveLength(1);
     expect(map.features[0].properties).toEqual({
       sourcePlotId:'opaque-id-1',khasra:'1//23',mapAreaRaw:'4046.86',
@@ -84,6 +85,28 @@ describe('closed-by-default saved cadastral map backup', () => {
     expect(String(url)).toContain('/rpc/kisaan_emergency_map');
     expect(JSON.parse(init.body)).toEqual({p_village_id:id,p_projection:'geographic'});
   });
+  it('draws calculated labels only on an opted-in saved map, from the matching native RPC', async () => {
+    vi.stubEnv('KISAAN_BACKUP_PUBLISH_APPROVED','true');
+    const native = {
+      ...stored, metadata: { ...stored.metadata, projection: 'native' },
+      features: [{ ...stored.features[0], geometry: {
+        type: 'Polygon', coordinates: [[[517000,3536000],[517001.6764,3536000],[517000,3536002],[517000,3536000]]],
+      } }],
+    };
+    const reply = (value: unknown) => new Response(JSON.stringify(value), {headers:{'content-type':'application/json'}});
+    fetcher.mockResolvedValueOnce(reply(stored)).mockResolvedValueOnce(reply(native));
+    const result = await (await backup(request(path+'&measurements=calculated'))).json();
+    expect(result.features[0].geometry).toEqual(stored.features[0].geometry);
+    expect(result.calculatedLabels.features).toHaveLength(3);
+    expect(result.calculatedLabels.features.map((f: {properties: {label: string}}) => f.properties.label)).toContain('≈ 1 KRM');
+    expect(result.calculatedLabels.features[0].geometry.coordinates[0]).toBeCloseTo(75.18, 2);
+    expect(result.metadata.originalKaramAnnotationsAvailable).toBe(false);
+    expect(JSON.stringify(result)).not.toContain('SHOULD NEVER');
+    fetcher.mockResolvedValueOnce(reply(stored)).mockResolvedValueOnce(reply(stored));
+    const mismatched = await (await backup(request(path+'&measurements=calculated'))).json();
+    expect(mismatched.calculatedLabels).toBeUndefined();
+    expect(mismatched.features).toHaveLength(1);
+  });
   it('supports native coordinate output only when the database confirms native projection', async () => {
     vi.stubEnv('KISAAN_BACKUP_PUBLISH_APPROVED','true');
     fetcher.mockResolvedValueOnce(new Response(JSON.stringify({
@@ -91,7 +114,12 @@ describe('closed-by-default saved cadastral map backup', () => {
     }),{headers:{'content-type':'application/json'}}));
     const response = await backup(request(path+'&projection=native'));
     expect(response.status).toBe(200);
-    expect((await response.json()).metadata.projection).toBe('native');
+    const result = await response.json();
+    expect(result.metadata.projection).toBe('native');
+    expect(result.metadata.originalKaramAnnotationsAvailable).toBe(false);
+    expect(result.calculatedBoundaries).toHaveLength(3);
+    expect(result.calculatedBoundaries.every((edge: { karam: number }) => edge.karam > 0)).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
   it('fails closed on wrong project, missing key, invalid map metadata and upstream errors', async () => {
     vi.stubEnv('KISAAN_BACKUP_PUBLISH_APPROVED','true');

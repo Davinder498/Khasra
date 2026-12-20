@@ -48,3 +48,9 @@ export function findSavedParcelAt(
   }
   return null;
 }
+
+export function searchSavedKhasra(features: readonly SavedMapFeature[], query: string) {
+  const exact = query.trim();
+  return features.filter(({ properties }) => exact && properties.khasra === exact)
+    .map(({ properties }) => ({ plotId: properties.sourcePlotId, khasra: exact }));
+}
