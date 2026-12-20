@@ -1,3 +1,7 @@
+# Current authorized continuation — responsive web app (2026-12-20)
+
+Build the farmer-facing web experience first, responsive across phone, tablet, and desktop; defer native app work. The web UI is a new multi-village flow over the existing controlled village registry, live map, and per-parcel APIs. Maps/details remain public; email/password authentication only gates personal saved-village shortcuts. Obtain approval of [the web UX mockup](design/WEB-RESPONSIVE-UX-PROPOSAL.html) before implementing product UI. Do not apply Supabase migrations or hosted Auth/redirect settings until the Khasra project and requested environment/action are verified. Acceptance must include responsive browser checks, live-source failures, map pan/zoom, and authentication isolation before release.
+
 # Android-first source integration milestone (2026-11-21)
 
 Approved goal: build **Android before iOS**, with live BhuNaksha as the regular map, khasra and owner-information source; retain imports only for emergency source outages.

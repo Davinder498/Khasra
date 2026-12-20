@@ -1,16 +1,16 @@
-# Kisaan — Android-first Punjab cadastral information
+# Kisaan — Punjab cadastral web experience
 
-**Current approved direction (2026-11-21):** Build the **Android app first** from **live Punjab BhuNaksha** map and parcel services. iOS follows only after Android is tested. Our imported parcel database is a separate **emergency backup** when Punjab's website stops serving data, not the primary source for normal farmer searches.
+**Current owner direction (2026-12-20):** build a responsive web experience first; native Android/iOS work follows later. Farmers should be able to search a village and request its live Punjab BhuNaksha map and parcel information without an account. Email/password sign-in is optional and only for personal saved-village shortcuts.
 
-The work on this branch adds Android home, village selector, cadastral map with original Karam overlay where verified, live map-tap parcel lookup, exact khasra search, parcel details and raw available ownership/share/khewat information. It also adds bounded Netlify adapters calling the live government REST service; clients never call the government domain directly. Owner-name search across plots remains a clearly labelled unimplemented screen: no verified live owner search index has been found.
+The responsive, multi-village web journey is implemented in `src/main.tsx` and `src/LiveMap.tsx`: village search/browse, live village selection, parcel/khasra lookup and optional saved villages. The [approved UX proposal](docs/design/WEB-RESPONSIVE-UX-PROPOSAL.html) informed the layout. Keep all source requests behind the controlled Netlify APIs; never claim complete Punjab map availability, survey accuracy, or legal certification.
 
-**Status:** code is on PR #17, not production-released; the actual Android device still needs integration and gesture testing. Public saved-map fallback is off pending permissions. The Khasra Supabase importer is running a guarded Gurdaspur-only Rasulpur batch, up to ten source details per scheduled run, then stops for a source-data review. Do not infer that all 13,092 resolved village codes have verified live maps. See [Android delivery note](docs/research/ANDROID-LIVE-PARCEL-PHASE-1.md).
+The mobile app is deferred. Historical native implementation and testing notes remain in [mobile/README.md](mobile/README.md) and [docs/research/ANDROID-LIVE-PARCEL-PHASE-1.md](docs/research/ANDROID-LIVE-PARCEL-PHASE-1.md).
 
 ---
 
-# Khasra — village maps and M2B registry
+# Historical architecture — village maps and M2B registry
 
-The preserved M0 web viewer uses React/OpenLayers and a controlled Netlify WMS function. The separate Expo/MapLibre native app now supports the approved M2B Supabase village registry, Punjabi/romanized search, district/tehsil browse and selection of verified live village maps. There is no application authentication, parcel selection, ownership or GPS feature.
+The responsive web client uses React/OpenLayers and same-origin Netlify APIs. Village imagery is fetched as a bounded single viewport image, and parcel lookup/details use the approved live source adapter. Native app work is deferred for a later phase. Maps and parcel lookup do not require an account; email/password accounts are only used for saved village shortcuts. Session tokens are stored in HttpOnly cookies by the server, not browser storage.
 
 M2B uses only six evidenced registry villages and two owner-reviewed search aliases. It is not a statewide directory. See [implementation scope](docs/M2B-IMPLEMENTATION-SCOPE.md) and [validation/deployment status](docs/research/M2B-REGISTRY-VALIDATION.md).
 
@@ -20,8 +20,8 @@ Use Node.js 22.12+ (tested with 24.17) and pnpm 11.28.5.
 
 ```sh
 pnpm install
-# For M2B APIs, copy .env.example to .env and fill in the dedicated
-# Khasra project's publishable key. The M0 web viewer needs no env vars.
+# Copy .env.example to .env and configure the dedicated Khasra project's
+# publishable key for registry and optional account APIs.
 pnpm dev
 ```
 
@@ -37,14 +37,17 @@ pnpm typecheck # Standalone TypeScript check
 
 For the mobile app, follow [mobile/README.md](mobile/README.md). Metro watches the portable API contracts in `shared/`; TypeScript checking alone is insufficient to validate an Expo bundle.
 
-## M2B API and database
+## Web API and database
 
-All mobile requests go to Khasra's API; the Supabase publishable key stays in Netlify's server environment (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`). No service-role key is needed. Use only dedicated project `vyszgrzpkdjrdmhizqyr`, never a BusSafe project. RLS and explicit grants expose published registry entries and aliases as read-only.
+All browser requests go to Khasra's API; the Supabase publishable key stays in Netlify's server environment (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`). No service-role key is needed. Use only dedicated project `vyszgrzpkdjrdmhizqyr`, never a BusSafe project. RLS and explicit grants expose published registry entries and aliases as read-only. Saved-village auth migration is local and must be reviewed/applied separately before hosted saved-village accounts can work. Hosted auth email and redirect settings also remain to be configured; no hosted settings or deployment were changed as part of this implementation.
 
 - `/api/villages?q=Nanoharni` — bounded bilingual/name/code search.
 - `/api/villages/browse` → `?district=08` → `?district=08&tehsil=089` — seeded browsing.
 - `/api/villages/map?village=<internal UUID>` — status, attribution and eligible map bounds/tile path.
+- `/api/punjab/village-image?village=<UUID>&west=...&south=...&east=...&north=...&width=...&height=...` — bounded viewport image through the server-fixed Punjab WMS identity and layer.
 - `/api/punjab/village-tiles?village=<internal UUID>&z=16&x=...&y=...` — verified, geographically bounded village tiles through the controlled adapter.
+- `/api/punjab/parcel-search`, `/api/punjab/parcel-at`, `/api/punjab/parcel-detail` — bounded live khasra and parcel requests.
+- `/api/auth` and `/api/saved-villages` — optional email/password sessions and RLS-scoped personal shortcuts.
 
 The migration is in `supabase/migrations`, and the six-row, idempotent seed is `supabase/seed.sql`. `node scripts/build-m2b-seed.mjs` rebuilds the seed from checked-in evidence without network access. See the validation report before using migration tooling on the already-initialized hosted database: its dashboard-applied schema needs migration-history reconciliation first.
 
@@ -53,7 +56,9 @@ With `pnpm dev` running and the server environment configured, `node scripts/ver
 ## Architecture
 
 - `src/punjab/config.ts`: isolated village extent and Punjab WMS parameters.
-- `src/main.tsx`: OpenLayers ImageWMS, initial extent fit, automatic pan/zoom requests, loading/error state and retry.
+- `src/main.tsx`: responsive village discovery, parcel lookup, saved-village and auth flows.
+- `src/LiveMap.tsx`: OpenLayers live viewport imagery, map clicks and deferred Karam availability.
+- `src/api.ts`: typed same-origin API client; no direct Punjab source requests.
 - `netlify/functions/punjab-wms.ts`: GET `/api/punjab/wms`; only forwards to `https://gisbhunaksha.punjab.gov.in/WMS`. Fixed parameters cannot be overridden. Only BBOX, WIDTH and HEIGHT vary; unknown/duplicate parameters are rejected. Image dimensions are limited to 4096 per side. Redirects are disabled, requests time out after 20 seconds, and content type/PNG signature are checked. Errors return JSON with 400/405/502/504 statuses.
 - `netlify.toml`: build and local development settings; the function declares its custom API route.
 

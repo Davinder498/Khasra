@@ -1,3 +1,9 @@
+## Current owner direction — responsive web first (2026-12-20)
+
+The web application is now the active delivery target; native app work follows later. Make village search and selection the primary task and support phones, tablets, and desktop screens. Live maps and parcel details remain open without an account. Email/password sign-in is only for saved villages. Use Punjabi/English search and show district/tehsil context. Keep source attribution and the non-legal-survey notice visible. Distinguish a live map that is unavailable from a temporary connection failure. Do not present a fabricated map while loading.
+
+The responsive UI mockup at [WEB-RESPONSIVE-UX-PROPOSAL.html](design/WEB-RESPONSIVE-UX-PROPOSAL.html) needs owner approval before production UI changes. Keep all Punjab requests behind Kisaan’s bounded Netlify adapter. Improve request timeouts/cancellation without increasing request volume or caching/re-publishing source imagery without review.
+
 ## Opt-in Android OpenLayers comparison (2026-11-24)
 
 The owner reports boundary lines temporarily look highlighted/thickened on pan and pinch despite acceptable download speed. The test build uses OpenLayers ImageWMS with 1.5 viewport overscan, rather than manually switching whole-village and detail MapLibre images. It uses a dedicated first-party WebView page, the same controlled village-image endpoint (EPSG:4326, bounded image sizes), existing source Karam layer and source parcel-highlight tiles. The geographic display projection is EPSG:3857, not a claim of reproducing Punjab's native coordinate convention exactly.

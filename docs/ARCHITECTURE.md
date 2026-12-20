@@ -1,3 +1,11 @@
+## Current authorized direction — responsive web first (2026-12-20)
+
+The current delivery target is a responsive browser experience. Native Android/iOS work is deferred. Farmers can search/select villages and view live cadastral maps and per-parcel details without an account; optional email/password authentication is only for personal saved-village shortcuts. Use the existing controlled Netlify APIs, never direct browser calls to Punjab. Preserve source attribution, exact GIS identity, fixed upstream layers, bounded requests, and “Live map unavailable” versus temporary connection errors. Do not infer statewide source availability or legal/survey accuracy.
+
+Before live UI implementation, obtain owner approval of the review-only [responsive web UX proposal](design/WEB-RESPONSIVE-UX-PROPOSAL.html). The user-specific saved-village table is protected by `auth.uid()` RLS. Browser credentials must be held in an HttpOnly, SameSite cookie; never place Supabase or session tokens in localStorage. Public map and parcel routes remain usable without authentication. No hosted Auth settings, redirect allowlist, migration, or deployment is authorized by the local implementation alone.
+
+Web map images must use the selected-village API and its server-resolved GIS identity and source-derived bounds. Do not change the fixed M0 EPSG:3857 proof as a side effect; the live multi-village experience uses the controlled geographic image path and must not claim exact native-coordinate or GPS survey alignment. Keep the village overview visible while a sharper image is fetched, cancel stale viewport requests, enforce dimensions/timeouts, and do not add edge caching to source imagery without reuse review.
+
 ## Opt-in Android OpenLayers comparison (2026-11-24)
 
 The owner reports boundary lines temporarily look highlighted/thickened on pan and pinch despite acceptable download speed. The test build uses OpenLayers ImageWMS with 1.5 viewport overscan, rather than manually switching whole-village and detail MapLibre images. It uses a dedicated first-party WebView page, the same controlled village-image endpoint (EPSG:4326, bounded image sizes), existing source Karam layer and source parcel-highlight tiles. The geographic display projection is EPSG:3857, not a claim of reproducing Punjab's native coordinate convention exactly.

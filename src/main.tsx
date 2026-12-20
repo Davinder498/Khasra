@@ -1,166 +1,49 @@
-import { StrictMode, useEffect, useRef, useState } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import Map from 'ol/Map.js';
-import View from 'ol/View.js';
-import ImageLayer from 'ol/layer/Image.js';
-import ImageWMS from 'ol/source/ImageWMS.js';
-import GeoJSON from 'ol/format/GeoJSON.js';
-import VectorLayer from 'ol/layer/Vector.js';
-import VectorSource from 'ol/source/Vector.js';
-import Style from 'ol/style/Style.js';
-import Fill from 'ol/style/Fill.js';
-import Stroke from 'ol/style/Stroke.js';
-import Text from 'ol/style/Text.js';
-import { villageExtent, villageWmsParams, wmsPath } from './punjab/config';
+import type { Village, VillageMap } from '../shared/villages';
+import { accountAction, browseVillages, getAccount, getSavedVillages, getVillageMap, removeSavedVillage, saveVillage, searchKhasra, searchVillages, parcelDetails, type AccountUser, type KhasraMatch, type LiveParcel, type SavedVillage } from './api';
+import { LiveMap } from './LiveMap';
 import 'ol/ol.css';
 import './style.css';
 
 function App() {
-  const target = useRef<HTMLDivElement>(null);
-  const sourceRef = useRef<ImageWMS | null>(null);
-  const lengthsRef = useRef<ImageLayer<ImageWMS> | null>(null);
-  const lengthSourceRef = useRef<ImageWMS | null>(null);
-  const [showLengths, setShowLengths] = useState(false);
-  const [showingSaved, setShowingSaved] = useState(false);
-  const [savedLastChecked, setSavedLastChecked] = useState<string | null>(null);
-  const [savedFirstChecked, setSavedFirstChecked] = useState<string | null>(null);
-  const [lengthStatus, setLengthStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-
-  useEffect(() => {
-    if (!target.current) return;
-    const source = new ImageWMS({
-      url: wmsPath,
-      params: { ...villageWmsParams },
-      ratio: 1,
-      hidpi: false,
-    });
-    sourceRef.current = source;
-    source.on('imageloadstart', () => setStatus('loading'));
-    source.on('imageloadend', () => setStatus('ready'));
-
-    const originalLengths = new ImageWMS({
-      url: `${wmsPath}?overlay=length-krm`,
-      params: {
-        ...villageWmsParams,
-        LAYERS: 'OVERLAY_LAYER',
-        STYLES: 'OVERLAY_LAYER',
-        overlay_codes: 'c8JskKkQTvyWcMpKwtkg0Q,',
-      },
-      ratio: 1,
-      hidpi: false,
-    });
-    lengthSourceRef.current = originalLengths;
-    originalLengths.on('imageloadstart', () => setLengthStatus('loading'));
-    originalLengths.on('imageloadend', () => setLengthStatus('ready'));
-    originalLengths.on('imageloaderror', () => setLengthStatus('error'));
-    const lengthsLayer = new ImageLayer({ source: originalLengths, visible: false });
-    lengthsRef.current = lengthsLayer;
-    const baseLayer = new ImageLayer({ source });
-    const savedSource = new VectorSource();
-    const savedLayer = new VectorLayer({
-      source: savedSource,
-      visible: false,
-      style: feature => new Style({
-        fill: new Fill({ color: 'rgba(170,210,149,.35)' }),
-        stroke: new Stroke({ color: '#397047', width: 1.4 }),
-        text: new Text({
-          text: String(feature.get('khasra') ?? ''),
-          font: '12px sans-serif',
-          fill: new Fill({ color: '#244f35' }),
-        }),
-      }),
-    });
-    let disposed = false;
-    let fallbackAttempted = false;
-    const controller = new AbortController();
-    const activateSavedMap = async () => {
-      if (disposed || fallbackAttempted) return;
-      fallbackAttempted = true;
-      setStatus('loading');
-      try {
-        const response = await fetch('/api/punjab/village-backup?village=565eb9e2-e822-4a13-826a-fdac55f6a2d5&projection=native', {
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error('The saved map is not available.');
-        const data = await response.json();
-        if (data?.type !== 'FeatureCollection' || !Array.isArray(data.features) ||
-          data.features.length !== data.metadata?.featureCount ||
-          data.metadata?.villageId !== '565eb9e2-e822-4a13-826a-fdac55f6a2d5' ||
-          data.metadata?.projection !== 'native') throw new Error('Invalid saved map.');
-        const features = new GeoJSON().readFeatures(data, {
-          dataProjection: 'EPSG:3857', featureProjection: 'EPSG:3857',
-        });
-        if (disposed || features.length !== data.features.length) throw new Error('Incomplete saved map.');
-        savedSource.addFeatures(features);
-        baseLayer.setVisible(false);
-        lengthsLayer.setVisible(false);
-        savedLayer.setVisible(true);
-        setShowingSaved(true);
-        setShowLengths(false);
-        setSavedFirstChecked(data.metadata.oldestSourceCheck ?? null);
-        setSavedLastChecked(data.metadata.latestSourceCheck ?? null);
-        setStatus('ready');
-      } catch {
-        if (!disposed) setStatus('error');
-      }
-    };
-    source.on('imageloaderror', () => { void activateSavedMap(); });
-    const view = new View({ projection: 'EPSG:3857' });
-    const map = new Map({
-      target: target.current,
-      layers: [baseLayer, lengthsLayer, savedLayer],
-      view,
-    });
-    view.fit(villageExtent, { size: map.getSize(), padding: [24, 24, 24, 24] });
-    const resize = new ResizeObserver(() => map.updateSize());
-    resize.observe(target.current);
-    return () => {
-      disposed = true;
-      controller.abort();
-      resize.disconnect();
-      sourceRef.current = null;
-      lengthSourceRef.current = null;
-      lengthsRef.current = null;
-      map.dispose();
-    };
-  }, []);
-
-  return (
-    <div className="app">
-      <header><h1>Kisaan</h1><span>Punjab village map</span></header>
-      <main aria-label="Village cadastral map">
-        <div ref={target} className="map" tabIndex={0} aria-label="Cadastral map. Drag to pan; use plus and minus to zoom." />
-        {status === 'loading' && <div className="status" role="status">Loading village map…</div>}
-        {status === 'error' && (
-          <div className="status error" role="alert">
-            <span>The live map is unavailable and a saved copy could not be displayed.</span>
-            <button onClick={() => window.location.reload()}>Retry</button>
-          </div>
-        )}
-        {showingSaved && <div className="saved-map-notice" role="status">
-          Saved parcel map · Original Karam annotations are not backed up.
-          Source checks: {savedFirstChecked?.slice(0, 10) ?? 'unknown'} to {savedLastChecked?.slice(0, 10) ?? 'unknown'}. Records may be outdated.
-        </div>}
-        <div className="map-tools">
-          {!showingSaved && <button type="button" aria-pressed={showLengths} onClick={() => {
-            const next = !showLengths;
-            lengthsRef.current?.setVisible(next);
-            setShowLengths(next);
-            if (!next) setLengthStatus('idle');
-          }}>
-            {showLengths ? 'Hide Karam labels' : 'Show Karam labels'}
-          </button>}
-          {showLengths && <p>Original BhuNaksha LENGTH_KRM map labels · not verified survey measurements</p>}
-          {showLengths && lengthStatus === 'loading' && <span role="status">Loading source labels…</span>}
-          {showLengths && lengthStatus === 'error' && <div role="alert">
-            Original labels unavailable. <button onClick={() => lengthSourceRef.current?.refresh()}>Retry</button>
-          </div>}
-        </div>
-        <div className="credit">Map source: Punjab BhuNaksha</div>
-      </main>
-    </div>
-  );
+  const [query, setQuery] = useState(''), [results, setResults] = useState<Village[]>([]), [districts, setDistricts] = useState<{code:string;name:string}[]>([]), [district, setDistrict] = useState(''), [page, setPage] = useState(0);
+  const [selected, setSelected] = useState<VillageMap | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState(''), [parcel, setParcel] = useState<LiveParcel|null>(null), [parcelMessage, setParcelMessage] = useState('');
+  const [khasra, setKhasra] = useState(''), [matches, setMatches] = useState<KhasraMatch[]>([]), [user, setUser] = useState<AccountUser|null>(null), [saved, setSaved] = useState<SavedVillage[]>([]), [authOpen, setAuthOpen] = useState(false), [authMode, setAuthMode] = useState<'signin'|'signup'|'recover'|'reset'>('signin'), [authMessage, setAuthMessage] = useState('');
+  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[showSaved,setShowSaved]=useState(false);
+  useEffect(()=>{let live=true; getAccount().then(v=>{if(live){setUser(v.user); if(v.user)getSavedVillages().then(x=>live&&setSaved(x.villages)).catch(()=>{});}}).catch(()=>{}); browseVillages(null,null,0).then(v=>live&&setDistricts(v.items)).catch(()=>{}); return()=>{live=false};},[]);
+  useEffect(()=>{const params=new URLSearchParams(window.location.search);if(params.get('auth')!=='recovery')return;const hash=new URLSearchParams(window.location.hash.slice(1));const accessToken=hash.get('access_token'),refreshToken=hash.get('refresh_token'),expiresIn=Number(hash.get('expires_in'));if(accessToken&&refreshToken){accountAction('recover_session',{accessToken,refreshToken,expiresIn}).then(()=>{setAuthMode('reset');setAuthOpen(true);setAuthMessage('Enter a new password below.');}).catch(()=>setAuthMessage('This password reset link is invalid or expired. Request a new one.'));}history.replaceState(null,'',window.location.pathname);},[]);
+  useEffect(()=>{const q=query.trim(); if(q.length<2){setResults([]); return;} const c=new AbortController(), t=window.setTimeout(()=>searchVillages(q,c.signal).then(v=>setResults(v.villages)).catch(e=>{if(!c.signal.aborted)setError(e.message)}),250); return()=>{c.abort();clearTimeout(t)};},[query]);
+  async function choose(v:Village){setBusy(true);setError('');setParcel(null);setParcelMessage('');setResults([]);setQuery(v.name);try{const m=await getVillageMap(v.id);setSelected(m);if(!m.available)setError('Live map unavailable for this village.');}catch(e){setSelected(null);setError((e as Error).message||'Live map temporarily unavailable. Retry when your connection is stable.')}finally{setBusy(false)}}
+  async function browse(code:string,next=0){setQuery('');setDistrict(code);setPage(next);setError('');try{const v=await browseVillages(code||null,null,next);setResults(v.villages)}catch(e){setError((e as Error).message)}}
+  async function findKhasra(e:React.FormEvent){e.preventDefault();if(!selected)return;setError('');try{const x=await searchKhasra(selected.village.id,khasra);setMatches(x.results);if(!x.results.length)setError('No matching khasra was returned by the live source.')}catch(e){setError((e as Error).message)}}
+  async function openMatch(m:KhasraMatch){if(!selected)return;try{setParcel(await parcelDetails(selected.village.id,m));setParcelMessage('')}catch(e){setParcelMessage((e as Error).message)}}
+  async function submitAuth(e:React.FormEvent){e.preventDefault();setAuthMessage('');try{if(authMode==='recover'){await accountAction('recover',{email});setAuthMessage('If this email is registered, a password-reset link has been sent.');return;}if(authMode==='reset'){await accountAction('update_password',{password});setPassword('');setAuthMode('signin');setAuthMessage('Password updated. You can now sign in.');return;}const r=await accountAction<{user?:AccountUser;confirmationRequired?:boolean}>(authMode==='signup'?'sign_up':'sign_in',{email,password});if(r.user){setUser(r.user);setAuthOpen(false);const list=await getSavedVillages();setSaved(list.villages);}else if(r.confirmationRequired)setAuthMessage('Check your email to confirm your account, then sign in.');}catch(x){setAuthMessage((x as Error).message)}}
+  async function toggleSave(){if(!selected)return;if(!user){setAuthMode('signin');setAuthOpen(true);return;}try{const exists=saved.some(s=>s.village_id===selected.village.id);if(exists){await removeSavedVillage(selected.village.id);setSaved(saved.filter(s=>s.village_id!==selected.village.id));}else{await saveVillage(selected.village.id);setSaved(await getSavedVillages().then(x=>x.villages));}}catch(e){setError((e as Error).message)}}
+  return <div className="app-shell">
+    <header className="topbar"><a className="brand" href="#" aria-label="Khasra home"><span className="brand-mark">ਖ</span><span>Khasra<small>Punjab land maps</small></span></a><div className="top-actions"><span className="top-note">Maps are open to everyone</span>{user?<button className="quiet-button" onClick={async()=>{await accountAction('sign_out');setUser(null);setSaved([])}}>{user.email} · Sign out</button>:<button className="quiet-button" onClick={()=>{setAuthMode('signin');setAuthOpen(true)}}>Sign in</button>}</div></header>
+    <main className="workspace"><aside className="sidebar"><div className="eyebrow">PUNJAB · ਭਾਰਤ</div><h1>Find your village.<br/><em>See the land.</em></h1><p className="intro">Explore live cadastral maps from Punjab BhuNaksha. No account needed.</p>
+      <label className="search-label" htmlFor="village-search">Village name or code</label><div className="search-wrap"><span aria-hidden="true">⌕</span><input id="village-search" value={query} onChange={e=>{setQuery(e.target.value);setDistrict('')}} placeholder="Search in Punjabi or English" autoComplete="off"/><kbd>⌘ K</kbd></div>
+      {query.trim().length>=2&&<div className="result-list" aria-live="polite">{results.map(v=><button className="village-result" key={v.id} onClick={()=>choose(v)}><span className="result-pin">⌖</span><span><strong>{v.name}</strong><small>{v.tehsil.name} · {v.district.name} · {v.code}</small></span><b>›</b></button>)}{!results.length&&!busy&&<p className="empty">No matches yet. Try another spelling or browse by district.</p>}</div>}
+      <div className="browse-heading"><span>Browse by district</span>{district&&<button onClick={()=>browse('')}>All districts</button>}</div>
+      {!district?<div className="district-list">{districts.map(d=><button key={d.code} onClick={()=>browse(d.code)}>{d.name}<span>›</span></button>)}</div>:<div className="result-list browse-results">{results.map(v=><button className="village-result" key={v.id} onClick={()=>choose(v)}><span><strong>{v.name}</strong><small>{v.tehsil.name} · {v.code}</small></span><b>›</b></button>)}<div className="pager"><button disabled={!page} onClick={()=>browse(district,page-1)}>← Previous</button><button onClick={()=>browse(district,page+1)}>More villages →</button></div></div>}
+      <button className="saved-link" onClick={()=>{if(!user){setAuthMode('signin');setAuthOpen(true)}else setShowSaved(!showSaved)}}>♡ Saved villages {user&&<span>{saved.length}</span>} <b>›</b></button>
+      {showSaved&&<div className="result-list">{saved.map(s=><button className="village-result" key={s.village_id} onClick={()=>choose({id:s.village_id,name:s.village_directory.name_display,code:s.village_directory.village_code,district:{code:'',name:s.village_directory.district_name_raw},tehsil:{code:'',name:s.village_directory.tehsil_name_raw},kanungo:{code:'',name:''},patwar:{code:'',name:''},aliases:[],mapStatus:'unverified'})}><span><strong>{s.village_directory.name_display}</strong><small>{s.village_directory.tehsil_name_raw} · {s.village_directory.district_name_raw}</small></span></button>)}</div>}
+      <div className="sidebar-foot">Official source · Punjab BhuNaksha</div>
+    </aside>
+    <section className="main-panel"><div className="map-header"><div><div className="eyebrow">LIVE CADASTRAL VIEW</div><h2>{selected?.village.name??'Your map starts here'}</h2>{selected&&<p>{selected.village.tehsil.name} · {selected.village.district.name} <span className="code-chip">{selected.village.code}</span></p>}</div>{selected&&<button className={'save-button '+(saved.some(s=>s.village_id===selected.village.id)?'is-saved':'')} onClick={toggleSave}>{saved.some(s=>s.village_id===selected.village.id)?'♥ Saved':'♡ Save village'}</button>}</div>
+      <div className="map-region">{busy?<div className="map-placeholder"><div className="loader"/><strong>Connecting to the live source…</strong><span>Fetching this village map from Punjab BhuNaksha</span></div>:selected?.available?<LiveMap key={selected.village.id} data={selected} onParcel={(p,m)=>{setParcel(p);setParcelMessage(m||'')}}/>:<div className="map-placeholder"><div className="map-illustration"><span>⌖</span><i/><i/><i/></div><strong>{selected?'Live map unavailable':'Start with a village search'}</strong><span>{selected?'The source did not provide a usable cadastral map. Try again later.':'Search by village name or code, or browse districts to open a live map.'}</span><button onClick={()=>{setSelected(null);setQuery('')}}>{selected?'Choose another village':'Explore villages'} <b>↗</b></button></div>}</div>
+      <div className="map-footer"><span><i className="live-dot"/> Punjab BhuNaksha live source</span><span>Map view only · not a legal record or survey</span></div>
+    </section>
+    <aside className="details-panel"><div className="details-title"><div className="eyebrow">PARCEL LOOKUP</div><h2>Find a khasra</h2><p>Search a number or tap a parcel on the map.</p></div><form className="khasra-form" onSubmit={findKhasra}><label htmlFor="khasra">Khasra number</label><div><input id="khasra" value={khasra} onChange={e=>setKhasra(e.target.value)} placeholder="e.g. 124/2"/><button disabled={!selected||!khasra.trim()}>Find</button></div></form>
+      {matches.length>0&&<div className="parcel-results">{matches.map(m=><button key={m.plotId} onClick={()=>openMatch(m)}><span>Khasra <strong>{m.khasra}</strong></span><b>›</b></button>)}</div>}
+      {parcelMessage&&<p className="inline-note" role="status">{parcelMessage}</p>}{parcel&&<div className="parcel-card"><div className="parcel-card-top"><span>LIVE PARCEL</span><button onClick={()=>setParcel(null)} aria-label="Close parcel details">×</button></div><h3>Khasra {parcel.khasra}</h3>{parcel.areaRaw&&<p className="parcel-area">Source area: {parcel.areaRaw}</p>}<div className="owner-list">{parcel.owners.map((o,i)=><div className="owner-row" key={i}><span>{o.fullName}</span><small>{o.share?`Share: ${o.share}`:''}{o.khewat?` · Khewat ${o.khewat}`:''}</small></div>)}</div><small className="notice">Ownership and area are shown as returned by the source and are not independently verified. Not a title or legal record.</small></div>}
+      {!parcel&&matches.length===0&&<div className="details-empty"><span>▱</span><strong>Parcel details appear here</strong><p>Tap a parcel boundary on the map or search its khasra number.</p></div>}
+      <div className="notice-box"><span>ⓘ</span><p>Live source information may be incomplete or unavailable. For official records, contact your local revenue office.</p></div>
+      <div className="not-supported">Owner-name search <span>Not available</span></div>
+    </aside></main>
+    {error&&<div className="toast" role="alert"><span>{error}</span><button onClick={()=>setError('')}>×</button></div>}
+    {authOpen&&<div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&setAuthOpen(false)}><section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button className="modal-close" onClick={()=>setAuthOpen(false)} aria-label="Close">×</button><div className="brand-mark">ਖ</div><div className="eyebrow">OPTIONAL ACCOUNT</div><h2 id="auth-title">{authMode==='signin'?'Welcome back':authMode==='signup'?'Create your account':authMode==='reset'?'Choose a new password':'Reset your password'}</h2><p>Maps stay open. Sign in only to keep your village list.</p><form onSubmit={submitAuth}>{authMode!=='reset'&&<><label>Email address</label><input type="email" required value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email"/></>}{!['recover'].includes(authMode)&&<><label>Password</label><input type="password" required minLength={8} value={password} onChange={e=>setPassword(e.target.value)} autoComplete={authMode==='signin'?'current-password':'new-password'}/></>}<button className="primary-button">{authMode==='signin'?'Sign in':authMode==='signup'?'Create account':authMode==='reset'?'Update password':'Send reset link'}</button></form>{authMessage&&<p className="auth-message" role="status">{authMessage}</p>}<div className="auth-links">{authMode==='signin'?<><button onClick={()=>setAuthMode('signup')}>Create account</button><button onClick={()=>setAuthMode('recover')}>Forgot password?</button></>:authMode!=='reset'&&<button onClick={()=>setAuthMode('signin')}>Back to sign in</button>}</div></section></div>}
+  </div>
 }
-
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode><App/></StrictMode>);
