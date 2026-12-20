@@ -21,16 +21,17 @@ export function LiveMap({ data, onParcel }: { data: VillageMap; onParcel: (parce
     const overviewSource = new ImageStatic({ url: imageWindowUrl(data.village.id, overview), imageExtent: mercator(overview.bounds) });
     const base = new ImageLayer<ImageStatic>({ source: overviewSource });
     const overlay = new ImageLayer<ImageStatic>({ visible: false, source: new ImageStatic({ url: imageWindowUrl(data.village.id, overview, true), imageExtent: mercator(overview.bounds) }) });
-    const map = new Map({ target: host.current, layers: [base, overlay], view: new View({ center: fromLonLat([(data.bounds[0] + data.bounds[2]) / 2, (data.bounds[1] + data.bounds[3]) / 2]), zoom: 13, minZoom: 11, maxZoom: 20 }) });
+    const map = new Map({ layers: [base, overlay], view: new View({ center: fromLonLat([(data.bounds[0] + data.bounds[2]) / 2, (data.bounds[1] + data.bounds[3]) / 2]), zoom: 13, minZoom: 11, maxZoom: 20 }) });
     map.getView().fit(mercator(data.bounds), { padding: [32, 32, 32, 32], duration: 0, maxZoom: 17 });
     mapRef.current = map; baseRef.current = base; overlayRef.current = overlay;
-    const baseImage = overviewSource.getImage(mercator(overview.bounds), 1, 1, project);
     const loaded = () => {
       if (cancelled) return; setStatus('Live map loaded');
       // Source capability sampling is intentionally deferred until the base raster has displayed.
       getKaramAvailability(data.village.id).then(v => { if (!cancelled) setKaramAvailable(v.available); }).catch(() => { if (!cancelled) setKaramAvailable(null); });
     };
-    if (baseImage) { baseImage.addEventListener('load', loaded); baseImage.addEventListener('error', () => !cancelled && setStatus('Live map unavailable')); }
+    overviewSource.on('imageloadend', () => { if (!cancelled) map.once('rendercomplete', loaded); });
+    overviewSource.on('imageloaderror', () => { if (!cancelled) setStatus('Live map unavailable'); });
+    map.setTarget(host.current);
     const refresh = () => {
       window.clearTimeout(timer); timer = window.setTimeout(() => {
         const extent = map.getView().calculateExtent(map.getSize());
@@ -41,12 +42,13 @@ export function LiveMap({ data, onParcel }: { data: VillageMap; onParcel: (parce
         const useKaram = karamRef.current;
         const url = imageWindowUrl(data.village.id, image, useKaram); if (url === (useKaram ? overlayUrl : baseUrl)) return;
         const current = ++requestId, source = new ImageStatic({ url, imageExtent: mercator(image.bounds) });
-        const detailImage = source.getImage(mercator(image.bounds), 1, 1, project);
-        detailImage?.addEventListener('load', () => {
+        source.on('imageloadend', () => {
           if (cancelled || current !== requestId) return;
           if (useKaram) { overlay.setSource(source); overlay.setVisible(true); overlayUrl = url; }
           else { base.setSource(source); baseUrl = url; setStatus('Live map loaded'); }
         });
+        source.on('imageloaderror', () => { if (!cancelled && current === requestId && !useKaram) setStatus('Live map loaded'); });
+        source.getImage(mercator(image.bounds), 1, 1, project);
       }, 220);
     };
     map.on('moveend', refresh);
