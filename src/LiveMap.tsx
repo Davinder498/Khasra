@@ -22,7 +22,6 @@ export function LiveMap({ data, onParcel }: { data: VillageMap; onParcel: (parce
     const base = new ImageLayer<ImageStatic>({ source: overviewSource });
     const overlay = new ImageLayer<ImageStatic>({ visible: false, source: new ImageStatic({ url: imageWindowUrl(data.village.id, overview, true), imageExtent: mercator(overview.bounds) }) });
     const map = new Map({ layers: [base, overlay], view: new View({ center: fromLonLat([(data.bounds[0] + data.bounds[2]) / 2, (data.bounds[1] + data.bounds[3]) / 2]), zoom: 13, minZoom: 11, maxZoom: 20 }) });
-    map.getView().fit(mercator(data.bounds), { padding: [32, 32, 32, 32], duration: 0, maxZoom: 17 });
     mapRef.current = map; baseRef.current = base; overlayRef.current = overlay;
     const loaded = () => {
       if (cancelled) return; setStatus('Live map loaded');
@@ -32,6 +31,8 @@ export function LiveMap({ data, onParcel }: { data: VillageMap; onParcel: (parce
     overviewSource.on('imageloadend', () => { if (!cancelled) map.once('rendercomplete', loaded); });
     overviewSource.on('imageloaderror', () => { if (!cancelled) setStatus('Live map unavailable'); });
     map.setTarget(host.current);
+    map.updateSize();
+    map.getView().fit(mercator(data.bounds), { padding: [32, 32, 32, 32], duration: 0, maxZoom: 17 });
     const refresh = () => {
       window.clearTimeout(timer); timer = window.setTimeout(() => {
         const extent = map.getView().calculateExtent(map.getSize());
