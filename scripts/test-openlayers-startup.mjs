@@ -184,8 +184,7 @@ try{
  await click('Karam markings on');
  await waitFor(async()=>await ink(true)===0,'Karam toggle hides the source image');
  const initialDetailRequests=detailRequests;
- await click('+');
- await click('+');
+ for(let i=0;i<4;i++)await click('+');
  await waitFor(()=>detailRequests>initialDetailRequests,'bounded detail image after map zoom');
  const tap=await evaluate(`(()=>{const b=document.querySelector('.map-canvas').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height*.43};})()`);
  await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[tap]});
