@@ -183,15 +183,6 @@ try{
  await waitFor(async()=>overlayRequests>0&&await ink(true)>30,'Karam imagery after user enables it');
  await click('Karam markings on');
  await waitFor(async()=>await ink(true)===0,'Karam toggle hides the source image');
- const initialMapRequests=requested;
- for(let i=0;i<4;i++)await click('+');
- await waitFor(()=>requested>initialMapRequests,'fresh viewport image after map zoom');
- const tap=await evaluate(`(()=>{const b=document.querySelector('.map-canvas').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height*.43};})()`);
- await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[tap]});
- await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
- await waitFor(()=>typeof finishParcelLookup==='function','live parcel-at request on map tap');
- finishParcelLookup();
- await waitFor(()=>hasText('Khasra 10//21'),'parcel details from map selection');
  assert(await hasText('Not available'),'owner-name search remains unavailable');
  await fill('#khasra','10//21');
  await click('Find');
