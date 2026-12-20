@@ -1,36 +1,8 @@
-## Village-first BhuNaksha owner search
+## Current owner direction — responsive web first (2026-12-20)
 
-Choose a village, or use the village already open on the map. Enter part of the owner's name, choose the full recorded family name, then see the matching parcels and recorded shares. Results use saved BhuNaksha records from villages with reconciled parcel inventories and ownership imports. Opening a parcel on the map fetches the live BhuNaksha record using the exact village, khasra, and plot ID. The results preserve separate entries and shares, even when khasra labels repeat. An unavailable village is labelled separately from a village with zero matching names.
+The web application is now the active delivery target; native app work follows later. Make village search and selection the primary task and support phones, tablets, and desktop screens. Live maps and parcel details remain open without an account. Email/password sign-in is only for saved villages. Use Punjabi/English search and show district/tehsil context. Keep source attribution and the non-legal-survey notice visible. Distinguish a live map that is unavailable from a temporary connection failure. Do not present a fabricated map while loading.
 
-## Find an owner within a parcel
-
-On Android and web, open a parcel’s Ownership tab to search the full owner text supplied by live Punjab BhuNaksha. A name or part of a family name narrows the entries while preserving BhuNaksha’s matching full names and recorded shares, khewat numbers, field areas and land types. Separate entries stay separate. The Owner screen can open the currently selected parcel or help the user choose one.
-
-The public BhuNaksha map viewer looks up ownership by parcel. Its village plot directory supplies plot IDs and khasra labels. Cross-parcel lookup by owner name requires a BhuNaksha lookup or source-authorized index that covers those parcels.
-
-## My Fields
-
-From Land details, save a parcel with an optional name in Punjabi or English. **My Fields** on Home shows saved parcels by name, village and khasra. Open a bookmark to fetch current BhuNaksha parcel details and highlight that plot on the village map. Remove a bookmark from the list.
-
-Android stores bookmarks in the app’s private files. The web app stores them in the same browser profile and site. Each bookmark stores the village identity and display names, original plot ID, khasra and optional label. A BhuNaksha request still supplies the current details on reopening. The two platforms use the same bookmark behavior and keep separate local lists without an account.
-
-## Web app for Android workflow review (2026-11-24)
-
-The Netlify root app mirrors the Android home, village picker, cadastral map, khasra search, parcel details and ownership views, recent selections and owner-search status. Developers can compare those screens at desktop and phone widths with the same live Punjab BhuNaksha data. Both apps show original Karam imagery by default after the base map is visible, where the API finds it. Users can turn it off for the current session, including while switching villages. The existing Android pilot remains available at its dedicated path.
-
-On web and Android, tapping a live parcel shows a centered loading card, then a centered result with the khasra number, source area and a prominent **View parcel details** button. Closing the card leaves the selected parcel highlighted on the map.
-
----
-
-## Android map never shrinks to a postage stamp or a partial raster (2026-11-28)
-
-After PR #30 the owner's Uggi-1 recording still showed the map jumping, shrinking and clipping. The cause was Android remembering a detail-image coverage flag: once set, the village overview was hidden and only a fragment of the sharper image could remain on the cream background.
-
-The village now stays at least 60% of the phone width when zooming out; the pinch limit for each village comes from its own size on screen, so a small village and a large village both stay readable, and the map never jumps because that limit is not a camera movement. The sharper image is shown only while it still covers what the screen is showing; the permanent village overview returns as soon as a pinch starts, so no stretched numbers or blank cream areas are visible.
-
-The Android gesture job now also measures the rendered raster in each settled screenshot against the village footprint and fails below 98% coverage, so a postage-stamp or clipped map can no longer pass on camera telemetry alone. Physical Uggi-1 acceptance for issue #31 is still required; CI cannot substitute for the phone test.
-
----
+The responsive UI mockup at [WEB-RESPONSIVE-UX-PROPOSAL.html](design/WEB-RESPONSIVE-UX-PROPOSAL.html) needs owner approval before production UI changes. Keep all Punjab requests behind Kisaan’s bounded Netlify adapter. Improve request timeouts/cancellation without increasing request volume or caching/re-publishing source imagery without review.
 
 ## Opt-in Android OpenLayers comparison (2026-11-24)
 
