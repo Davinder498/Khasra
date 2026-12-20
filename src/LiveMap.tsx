@@ -52,6 +52,7 @@ export function LiveMap({ data, onParcel }: { data: VillageMap; onParcel: (parce
       }, 220);
     };
     map.on('moveend', refresh);
+    map.getView().on('change:resolution', refresh);
     map.on('singleclick', async event => {
       const [lon, lat] = toLonLat(event.coordinate); onParcel(null, 'Checking the live parcel…');
       try { const found = await parcelAt(data.village.id, lon, lat); if (!cancelled) 'status' in found ? onParcel(null, found.message) : onParcel(found); }
