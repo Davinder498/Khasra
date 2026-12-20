@@ -18,7 +18,7 @@ const parcel={villageId:village,plotId:'plot-1',khasra:'10//21',bounds,areaRaw:'
     {fullName:'ਟੈਸਟ ਸਿੰਘ ਪੁੱਤਰ ਕਰਤਾਰ ਸਿੰਘ ਪੋਤਰਾ ਸੇਵਾ ਸਿੰਘ',share:'1/7',khewat:'57',fieldArea:'2 ਕਨਾਲ',landType:'Agricultural'},
     {fullName:'ਟੈਸਟ ਸਿੰਘ ਪੁੱਤਰ ਮੋਹਨ ਸਿੰਘ ਪੋਤਰਾ ਬਾਵਾ ਸਿੰਘ',share:'1/3',khewat:'89'},
   ],notice:'Fixture source notice'};
-let requested=0, metadata=0, overlayRequests=0, detailRequests=0, failImage=false;
+let requested=0, metadata=0, overlayRequests=0, detailRequests=0, failImage=false, requestedVillageId=null;
 let finishParcelLookup;
 let failParcelDetail=false;
 const parcelDetailRequests=[];
@@ -36,6 +36,7 @@ const server=createServer(async(req,res)=>{
   }
   if(u.pathname==='/api/villages')return json({villages:[uggi,other]});
   if(u.pathname==='/api/villages/map'){
+   requestedVillageId=u.searchParams.get('village');
    if(u.searchParams.get('village')===other.id)return json({village:other,available:false,bounds:null});
    assert.equal(u.searchParams.get('village'),village);metadata++;
    return json({village:uggi,available:true,bounds,tilePath:'/api/punjab/village-tiles'});
@@ -173,7 +174,8 @@ try{
  await waitFor(()=>hasText('Jalandhar'),'district browser');
  await fill('#village-search','uggi');
  await click('ਉੱਗੀ-1');
- await waitFor(()=>metadata===1,'selected village map metadata');
+ try{await waitFor(()=>metadata===1,'selected village map metadata');}
+ catch(error){throw Error(`${error.message}; fixture village IDs: ${JSON.stringify({expected:village,actual:requestedVillageId??null})}; page: ${await evaluate('document.body.innerText')}; browser errors: ${errors.join(' | ')}`);}
  await waitFor(async()=>await ink(false)>50,'live cadastral image pixels');
  await waitFor(()=>evaluate('Boolean('+button('Karam markings off')+')'),'deferred Karam availability control');
  assert(await hasText('not a legal record or survey'),'non-legal map notice');
@@ -182,7 +184,8 @@ try{
  await click('Karam markings on');
  await waitFor(async()=>await ink(true)===0,'Karam toggle hides the source image');
  const initialDetailRequests=detailRequests;
- await evaluate("document.querySelector('.map-canvas').dispatchEvent(new WheelEvent('wheel',{deltaY:-400,bubbles:true}));");
+ await click('+');
+ await click('+');
  await waitFor(()=>detailRequests>initialDetailRequests,'bounded detail image after map zoom');
  const tap=await evaluate(`(()=>{const b=document.querySelector('.map-canvas').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height*.43};})()`);
  await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[tap]});
