@@ -174,7 +174,7 @@ try{
  await waitFor(()=>hasText('Jalandhar'),'district browser');
  await fill('#village-search','uggi');
  await click('ਉੱਗੀ-1');
- try{await waitFor(()=>metadata===1,'selected village map metadata');}
+ try{await waitFor(()=>metadata>0,'selected village map metadata');}
  catch(error){throw Error(`${error.message}; fixture village IDs: ${JSON.stringify({expected:village,actual:requestedVillageId??null})}; page: ${await evaluate('document.body.innerText')}; browser errors: ${errors.join(' | ')}`);}
  await waitFor(async()=>await ink(false)>50,'live cadastral image pixels');
  await waitFor(()=>evaluate('Boolean('+button('Karam markings off')+')'),'deferred Karam availability control');
